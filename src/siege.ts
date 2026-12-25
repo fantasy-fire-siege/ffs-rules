@@ -1341,7 +1341,7 @@ export function siegeEffectRefusal(
  * it, an enchantment's lasting lines share the creature it is cast at, and
  * the other role's lines ask for nothing.
  */
-export function siegePickCount(effects: SiegeEffect[], defending: boolean): number {
+export function siegePickCount(effects: SiegeEffect[], defending: boolean, multicastExtra = 0): number {
   let count = 0;
   let lasting = false;
   for (const effect of effects) {
@@ -1352,7 +1352,7 @@ export function siegePickCount(effects: SiegeEffect[], defending: boolean): numb
       continue;
     }
     if (siegeEffectIsIt(effect) || siegeEffectTarget(effect) === 'none') continue;
-    count++;
+    count += 1 + multicastExtra;
   }
   return count;
 }
