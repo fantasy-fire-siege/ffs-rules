@@ -60,6 +60,7 @@
  *   Target creature with a +1/+1 counter gains <keyword> today.  (own — dual
  *                                                      attack and focussed strike too)
  *   Your castle gains N defence.                      (the defender's wall)
+*   Your castle takes N less damage today.            (the defender's WARD — a pool)
  *   Deal N damage to the enemy castle.                (the attacker's reach)
  *   Deal N damage to the castle.                      (whoever casts it — a
  *                                                      defender hits their own wall)
@@ -234,6 +235,7 @@ export type SiegeEffect =
   | { kind: 'grant'; keyword: SiegeKeyword; countered?: true; it?: true }
   /** The defended castle's wall rises (permanent). */
   | { kind: 'wall'; defence: number }
+  | { kind: 'castleWard'; amount: number }
   /** The castle's wall is hit directly — the enemy's (an attacker only),
    *  or with `whoever` THE castle, even when its own defender casts it. */
   | { kind: 'ram'; damage: number; whoever?: true }
@@ -529,6 +531,7 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Target creature gains flying today.', target: 'own', note: 'flying, ranged, deadly or overrun — every other keyword is printed only' },
   { text: 'Target creature with a +1/+1 counter gains dual attack today.', target: 'own', note: 'the same for a creature that has GROWN (any +X/+Y counter) — and it may give dual attack (double damage to the castle that day, on any day) or focussed strike as well. The one line a relic may aim: "Use: Target creature with a +1/+1 counter gains dual attack today." Nothing without a source of counters' },
   { text: 'Your castle gains 2 defence.', target: 'none', note: 'permanent wall; does nothing while attacking' },
+  { text: 'Your castle takes 2 less damage today.', target: 'none', note: "defender only — a WARD: the castle's pool for the day. The first N damage it would take is prevented — from dusk swings and from spells alike; a focussed strike goes through it, two wards add. THE protective answer priced cheap: the day's partial shield, a mana under Peace" },
   { text: 'Deal 2 damage to the enemy castle.', target: 'none', note: 'does nothing while defending' },
   { text: 'Deal 2 damage to the castle.', target: 'none', note: 'hits the defended castle whoever casts it — a price for the defender, a gift for the attacker' },
   { text: 'Your host gets +1/+1 today.', target: 'none', note: 'all my creatures; or a subtype: "Your Soldiers get +1/+1 today."' },
@@ -667,6 +670,8 @@ function parseEffect(t: string): SiegeEffect | null {
   if (m) return { kind: 'grant', keyword: m[1] as SiegeKeyword, countered: true };
   m = t.match(/^your castle gains (\d+) defence$/);
   if (m) return { kind: 'wall', defence: Number(m[1]) };
+  m = t.match(/^your castle takes (\d+) less damage today$/);
+  if (m) return { kind: 'castleWard', amount: Number(m[1]) };
   m = t.match(/^deal (\d+) damage to the enemy castle$/);
   if (m) return { kind: 'ram', damage: Number(m[1]) };
   m = t.match(/^deal (\d+) damage to the castle$/);
@@ -845,6 +850,8 @@ export function siegeEffectSummary(effect: SiegeEffect): string {
       return `a creature${effect.countered ? ' with a +1/+1 counter' : ''} gains ${effect.keyword} today`;
     case 'wall':
       return `castle wall +${effect.defence}`;
+    case 'castleWard':
+      return `the castle takes −${effect.amount} damage today`;
     case 'ram':
       return effect.whoever ? `${effect.damage} damage to the castle` : `${effect.damage} damage to the enemy castle`;
     case 'buff':

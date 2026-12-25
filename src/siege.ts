@@ -1143,6 +1143,8 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
     case 'curse':
     case 'bind':
       return defending ? null : SIEGE_NO_HOST;
+    case 'castleWard':
+      return defending ? null : 'only the defended castle wards itself';
     case 'wall':
     case 'aura':
     case 'peace':
@@ -1622,6 +1624,10 @@ export function resolveSiegeDay(
   const returned: string[] = [];
   /** PEACE — from the cast on, no creature damages the castle today. */
   let peace: SiegePeace | null = null;
+  // the defenders' WARD — the castle's pool for the day: the first N damage it
+  // would take is prevented (a focussed strike goes through it). Two wards
+  // cast add; the pool is spent by whatever lands, dusk swings and spells alike.
+  let ward = 0;
   /** What stands over the whole host today (`SiegeDayResult.inEffect`). */
   const inEffect: SiegeInEffect[] = [];
   /** SWARM — +1 attack for each OTHER standing creature of the owner's
@@ -1726,7 +1732,13 @@ export function resolveSiegeDay(
   const hitCastle = (amount: number, atDusk: boolean, by?: Live): number => {
     const who = by ? { ...by.base, gained: ownGrants.get(by.base.cardId) } : undefined;
     const through = !!who && siegeUnpreventable(who);
-    const dealt = !through && (calm() || (who && siegePeaceHolds(peace, who)) || (warded() && !atDusk)) ? 0 : amount;
+    let dealt = !through && (calm() || (who && siegePeaceHolds(peace, who)) || (warded() && !atDusk)) ? 0 : amount;
+    // the ward draws first — the day's pool, whatever the source of the hit
+    if (!through && dealt > 0 && ward > 0) {
+      const prevented = Math.min(ward, dealt);
+      ward -= prevented;
+      dealt -= prevented;
+    }
     state.wall -= dealt;
     damage += dealt;
     return dealt;
@@ -2505,6 +2517,11 @@ export function resolveSiegeDay(
         // two on one day: only a tribe BOTH leave out still hits
         peace = { except: effect.except && (!peace || peace.except.includes(effect.except)) ? [effect.except] : [] };
         overHost(actor, tokenKey[0], siegeEffectSummary(effect));
+        emit('walled', siegeEffectSummary(effect));
+        return;
+      case 'castleWard':
+        // two wards on one day add — the pool grows
+        ward += effect.amount;
         emit('walled', siegeEffectSummary(effect));
         return;
       case 'edict': {
