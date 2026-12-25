@@ -1895,7 +1895,8 @@ export function resolveSiegeDay(
     c.base.dead = true; // death is permanent
     for (const s of swarming(c.base.userId, c.base.cardId)) s.attack = Math.max(0, s.attack - 1);
     release(c.base.cardId);
-    for (const effect of c.base.fallen ?? []) apply(effect, c.base.userId, undefined, emit, [c.base.cardId, FALLEN_KEY]);
+    for (const [oi, effect] of (c.base.fallen ?? []).entries())
+      apply(effect, c.base.userId, undefined, emit, [c.base.cardId, FALLEN_KEY], undefined, oi);
   };
 
   // ── attachments: enchantments and equipment ON a creature ──
@@ -2070,7 +2071,8 @@ export function resolveSiegeDay(
 
   /** `c` was dealt damage and lives: its WOUNDED line resolves. */
   const wound = (c: Live, emit: Emit): void => {
-    for (const effect of c.base.wounded ?? []) apply(effect, c.base.userId, undefined, emit, [c.base.cardId, WOUNDED_KEY]);
+    for (const [oi, effect] of (c.base.wounded ?? []).entries())
+      apply(effect, c.base.userId, undefined, emit, [c.base.cardId, WOUNDED_KEY], undefined, oi);
   };
 
   /** SERVANT — the first time each day one of a player's OTHER creatures
@@ -2258,6 +2260,9 @@ export function resolveSiegeDay(
     /** The card the effect is read off — defaults to the play's (a repeat
      *  applies its last spell: the draw draws from THAT spell's faction). */
     source: SiegeCard | undefined = playing?.card,
+    /** The line's ordinal within the card — two token lines on one card
+     *  must not mint the same ids (the Migrating Herds walks in full). */
+    ordinal = 0,
   ): void => {
     const defending = actor === defenderUserId;
     if (siegeEffectForRole(effect, defending)) return;
@@ -2366,7 +2371,7 @@ export function resolveSiegeDay(
       }
       case 'token':
         for (let i = 0; i < effect.count; i++) {
-          const id = siegeTokenId(tokenKey[0], input.day, tokenKey[1], i);
+          const id = siegeTokenId(tokenKey[0], input.day, tokenKey[1], ordinal * 16 + i);
           if (board.has(id)) continue; // already on the board (replayed day)
           join({
             cardId: id,
@@ -2626,7 +2631,8 @@ export function resolveSiegeDay(
         // the copy's ARRIVAL fires — that is the point of copying (a copied
         // Trader pays his margin twice). No copy line on it (above), so a
         // copied Djinn adds itself and does not chain.
-        for (const effect of live.base.arrival ?? []) apply(effect, actor, undefined, emit, [live.base.cardId, tokenKey[1]]);
+        for (const [oi, effect] of (live.base.arrival ?? []).entries())
+          apply(effect, actor, undefined, emit, [live.base.cardId, tokenKey[1]], undefined, oi);
         return;
       }
       case 'shield':
@@ -3089,7 +3095,7 @@ export function resolveSiegeDay(
         }
         return target;
       };
-      for (const effect of user.base.ability ?? []) {
+      for (const [oi, effect] of (user.base.ability ?? []).entries()) {
         if (effect.kind !== 'repeat') {
           let aim: Live | undefined;
           if (isSiegeLasting(effect)) {
@@ -3105,7 +3111,7 @@ export function resolveSiegeDay(
           } else {
             aim = take();
           }
-          apply(effect, play.userId, aim, push, [play.card.id, play.slot]);
+          apply(effect, play.userId, aim, push, [play.card.id, play.slot], undefined, oi);
           continue;
         }
         // THE REPEAT — my last spell resolves again, unpaid. It is no
@@ -3120,7 +3126,8 @@ export function resolveSiegeDay(
         }
         pick += again.used;
         const run = (): void => {
-          for (const { effect, target } of again.aims) apply(effect, play.userId, target, push, [play.card.id, play.slot], last);
+          for (const [oi, { effect, target }] of again.aims.entries())
+            apply(effect, play.userId, target, push, [play.card.id, play.slot], last, oi);
         };
         // a Legendary Effect repeated replaces itself — nothing is gained
         // (and nothing of the slot is dismissed: the trigger it holds stays)
@@ -3254,7 +3261,8 @@ export function resolveSiegeDay(
       continue;
     }
     const resolve = (): void => {
-      for (const { effect, target } of aimed.aims) apply(effect, play.userId, target, push, [play.card.id, play.slot]);
+      for (const [oi, { effect, target }] of aimed.aims.entries())
+        apply(effect, play.userId, target, push, [play.card.id, play.slot], undefined, oi);
     };
     // a LEGENDARY EFFECT takes its caster's one slot — so does a LEGENDARY TRIGGER
     // (a counterspell, a flicker): the slot holds one thing
