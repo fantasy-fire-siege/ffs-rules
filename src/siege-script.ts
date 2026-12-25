@@ -142,7 +142,7 @@ import type { Faction } from './core.js';
  * valid). A set written against a NEWER version than the engine holds is
  * refused at load — update the game, not the set.
  */
-export const SCRIPT_VERSION = 1;
+export const SCRIPT_VERSION = 2;
 
 // ── keywords ──────────────────────────────────────────────────────────────────
 
@@ -1304,8 +1304,9 @@ export function siegeScriptOf(card: { types: string[]; ruleText: string }): Sieg
     if (targets.has('foe') && targets.has('own')) {
       script.issues.push(isEnchantment ? 'an enchantment is a boon or a curse — not both' : 'a spell cannot target both sides');
     }
-    // MULTICAST rides a targeted line — a card with none refuses the rider
-    if (script.multicast && ![...targets].some((t) => t !== 'none')) {
+    // MULTICAST rides a targeted line — a card with none refuses the rider.
+    // Script 2: the castle counts — a WALL line repeats with the rider.
+    if (script.multicast && ![...targets].some((t) => t !== 'none') && !script.effects.some((e) => e.kind === 'wall')) {
       script.issues.push('multicast needs a targeted line — there is nothing to pick more of');
     }
     // a BREAK points at my creature or an enemy's, by the role that casts it
