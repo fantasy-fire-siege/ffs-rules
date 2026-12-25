@@ -1678,9 +1678,9 @@ export function resolveSiegeDay(
       }
       const aim = siegeEffectTarget(effect);
       if (aim === 'none') {
-        // script 2 — the castle counts as a target for a wall line:
-        // MULTICAST repeats it, one wall-gain per spell cast before it today
-        if (effect.kind === 'wall' && multicastExtra > 0) {
+        // script 2 — the castle counts as a target for a CASTLE line (a
+        // wall or a ward): MULTICAST repeats it, once per spell cast before it
+        if ((effect.kind === 'wall' || effect.kind === 'castleWard') && multicastExtra > 0) {
           for (let i = 0; i < 1 + multicastExtra; i++) aims.push({ effect, target: undefined });
           continue;
         }

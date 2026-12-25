@@ -1306,7 +1306,7 @@ export function siegeScriptOf(card: { types: string[]; ruleText: string }): Sieg
     }
     // MULTICAST rides a targeted line — a card with none refuses the rider.
     // Script 2: the castle counts — a WALL line repeats with the rider.
-    if (script.multicast && ![...targets].some((t) => t !== 'none') && !script.effects.some((e) => e.kind === 'wall')) {
+    if (script.multicast && ![...targets].some((t) => t !== 'none') && !script.effects.some((e) => e.kind === 'wall' || e.kind === 'castleWard')) {
       script.issues.push('multicast needs a targeted line — there is nothing to pick more of');
     }
     // a BREAK points at my creature or an enemy's, by the role that casts it
