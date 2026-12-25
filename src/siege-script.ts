@@ -408,6 +408,8 @@ export type SiegeCityBonus =
   | { kind: 'palisade'; maxAttack: number }
   /** Only so many creatures reach the castle a day — the hardest hitters. */
   | { kind: 'pass'; limit: number }
+  /** The plain city's tax — the day's mana is one short. */
+  | { kind: 'taxIncome' }
   /** The defender's first spell each day is cheaper. */
   | { kind: 'discount'; amount: number }
   /** The defender's damage spells hit harder. */
@@ -424,6 +426,7 @@ export type SiegeCityBonus =
  *  does. The docs, the design prompt and the tests read this list. */
 export const SIEGE_CITY_TEMPLATES: { text: string; note: string }[] = [
   { text: 'Your city gives 1 more mana each day.', note: 'the defender\'s mana is 2 … 6 — a mana ahead of the attacker\'s' },
+  { text: 'Your city gives 1 less mana each day.', note: "the plain city's tax — the gentlest drawback: the income priced back (rule 8.4's slowest kind, reversed)" },
   { text: 'Each dusk your castle gains 1 defence.', note: 'after the day\'s hits, while the wall stands' },
   { text: 'Creatures do not attack the day they arrive.', note: 'every creature loses its first hit — and a dual attacker its double one' },
   { text: 'A creature that hits your castle takes 1 damage.', note: 'at dusk, after its hit — it dies at 0 defence; wounds heal overnight' },
@@ -438,6 +441,7 @@ export const SIEGE_CITY_TEMPLATES: { text: string; note: string }[] = [
 
 /** One city line (lowercase, no trailing period) → the bonus, or null. */
 function parseCityBonus(t: string): SiegeCityBonus | null {
+  if (t === 'your city gives 1 less mana each day') return { kind: 'taxIncome' };
   let m = t.match(new RegExp(`^your city gives ${NUM} more mana each day$`));
   if (m) return { kind: 'income', amount: num(m[1]!) };
   m = t.match(/^each dusk your castle gains (\d+) defence$/);

@@ -1728,6 +1728,8 @@ export function resolveSiegeDay(
   const bonusesAt = (): readonly SiegeCityBonus[] => siegeBonusesInForce(state, input.day);
   let bonuses = bonusesAt();
   const cityIncome = siegeBonus(bonusesAt(), 'income')?.amount ?? 0;
+  // the plain city's tax — the day's mana is one short (clamped at nothing)
+  const cityTax = siegeBonus(bonusesAt(), 'taxIncome') ? 1 : 0;
   const sharpen = (): number => siegeBonus(bonuses, 'sharpen')?.amount ?? 0;
   const warded = (): boolean => !!siegeBonus(bonuses, 'warded');
   const calm = (): boolean => !!siegeBonus(bonuses, 'calm') && input.day === 0;
@@ -1778,7 +1780,7 @@ export function resolveSiegeDay(
   const drainTotal = (userId: string): number => state.drained.reduce((sum, d) => (d.userId === userId && d.day === input.day ? sum + d.amount : sum), 0);
   const pools = new Map<string, SiegePool>([
     [attackerUserId, siegePoolAtStart(input.day, input.mana?.[attackerUserId], state.income[attackerUserId] ?? 0)],
-    [defenderUserId, siegePoolAtStart(input.day, input.mana?.[defenderUserId], (state.income[defenderUserId] ?? 0) + cityIncome)],
+    [defenderUserId, siegePoolAtStart(input.day, input.mana?.[defenderUserId], (state.income[defenderUserId] ?? 0) + cityIncome - cityTax)],
   ]);
   for (const userId of [attackerUserId, defenderUserId]) {
     const pool = pools.get(userId)!;
@@ -1787,7 +1789,7 @@ export function resolveSiegeDay(
   // what the day gave each side — the day's mana plus the city's ramp
   const dayMana: Record<string, number> = {
     [attackerUserId]: siegeDayMana(input.day) + (state.income[attackerUserId] ?? 0) + drainTotal(attackerUserId),
-    [defenderUserId]: siegeDayMana(input.day) + (state.income[defenderUserId] ?? 0) + cityIncome + drainTotal(defenderUserId),
+    [defenderUserId]: Math.max(0, siegeDayMana(input.day) + (state.income[defenderUserId] ?? 0) + cityIncome - cityTax) + drainTotal(defenderUserId),
   };
   const colours: Record<string, Faction> = {};
   for (const userId of [attackerUserId, defenderUserId]) {
