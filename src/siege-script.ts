@@ -98,9 +98,10 @@
  *                                                      defender strips an enemy's
  *                                                      boons)
  *   Target creature gets double attack today. It dies at dusk.   (own — frenzy)
- *   Neutralise the next creature your opponent casts.  (a COUNTERSPELL — it
- *   Neutralise the next spell your opponent casts.      waits, ARMED AND SEEN,
- *   Neutralise the next card your opponent casts.       for the opponent's next turn)
+ *   Neutralise 2 creature.            (a TRAP: it waits,
+ *   Neutralise 2 noncreature.         ARMED AND SEEN, all week,
+ *   Neutralise 2 relic.               for the first cast of the kind
+ *   Neutralise 2.                     at cost 2 or less)
  *   At the next dawn, gain mana of the neutralised spell's faction equal
  *                                                      to its cost.  (the DRAIN —
  *                                                      Faction Drain's second line)
@@ -147,7 +148,7 @@ import type { Faction } from './core.js';
  * valid). A set written against a NEWER version than the engine holds is
  * refused at load — update the game, not the set.
  */
-export const SCRIPT_VERSION = 3;
+export const SCRIPT_VERSION = 4;
 
 // ── keywords ──────────────────────────────────────────────────────────────────
 
@@ -346,6 +347,10 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
   },
 };
 
+/** A NEUTRALISE TRAP's reminder, as its face prints it. */
+export const siegeNeutraliseRule = (effect: Extract<SiegeEffect, { kind: 'neutralise' }>): string =>
+  `The next ${SIEGE_TRAP_TARGETS[effect.what]} your opponent casts with cost ${effect.maxCost} or less is paid, spent and does nothing. It waits, armed and seen.`;
+
 export const SIEGE_ANSWERS = Object.keys(SIEGE_ANSWER_RULES) as SiegeAnswer[];
 
 /** The answer an effect carries, or null — the attacker's own effects
@@ -399,6 +404,7 @@ export const siegeAnswerReminder = (line: string): string => {
   const t = line.replace(/\.$/, '').trim().toLowerCase();
   const it = t.match(/^(?:it|that creature) (.+)$/);
   const effect = parseEffect(it ? `target creature ${it[1]}` : t);
+  if (effect?.kind === 'neutralise') return siegeNeutraliseRule(effect);
   const answer = effect && siegeAnswerOf(effect);
   if (answer) return SIEGE_ANSWER_RULES[answer].rule;
   const enchanted = t.match(/^(?:enchanted creature|bearer) (.+)$/);
@@ -500,12 +506,13 @@ export type SiegeEffect =
   /** FRENZY — one of my creatures attacks for double today and dies at dusk.
    *  `it` — an `It …` line: it aims at the creature the line before it picked. */
   | { kind: 'frenzy'; it?: true }
-  /** A COUNTERSPELL — it waits for the opponent's next turn: the first
-   *  card of that kind they cast is paid, spent and does nothing (a
-   *  `spell` is every cast that is not a creature). A LEGENDARY EFFECT's
-   *  slot: one legendary trigger waits at a time, and BOTH players see it wait — the
-   *  drawback is that they can play around it (and bait it). */
-  | { kind: 'neutralise'; what: SiegeNeutralised }
+  /** A NEUTRALISE TRAP — it LASTS: a Legendary Effect's line (the caster's
+   *  one slot; an `Arrival:` waits one day on its creature, no slot). It
+   *  waits, ARMED AND SEEN, all week or for the day: the first cast of its
+   *  kind with cost `maxCost` or less is paid, spent and does nothing — a
+   *  `spell` is every cast that is not a creature — and then the slot is
+   *  free. Not an unstoppable cast. Baitable: the opponent sees it wait. */
+  | { kind: 'neutralise'; what: SiegeNeutralised; maxCost: number }
   | { kind: 'drainTomorrow' }
   /** A FLICKER — it waits for the opponent's next CREATURE cast: that
    *  creature is flickered OUT instead of arriving, and stands up at the
@@ -585,9 +592,17 @@ export type SiegeEffect =
  *  not attack that day), or by dying for it. */
 export type SiegeAbilityHead = 'once' | 'use' | 'sacrifice';
 
-/** What a counterspell catches: the next creature, the next cast that is
- *  not a creature, or the next card whatever it is. */
-export type SiegeNeutralised = 'creature' | 'spell' | 'card';
+/** What a TRAP catches: any cast, a creature, every cast that is not a
+ *  creature, or a relic. */
+export type SiegeNeutralised = 'card' | 'creature' | 'noncreature' | 'relic';
+
+/** The trap's by-word as prose — the events, the summary and the face. */
+export const SIEGE_TRAP_TARGETS: Record<SiegeNeutralised, string> = {
+  card: 'card',
+  creature: 'creature',
+  noncreature: 'noncreature spell',
+  relic: 'relic',
+};
 
 /** The lasting effects — what an attached card (an enchantment, an
  *  equipment) does; they are never a spell's, a trigger's or a `Use:`'s. */
@@ -784,7 +799,7 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Return target creature to your hand.', target: 'own', note: 'attacker only — one of MY creatures comes back with its card, to be cast (and paid) again: its Arrival once more, or out of a sweeper\'s way. Counters and attached enchantments are lost' },
   { text: 'Return target fallen creature to your hand.', target: 'fallen', note: 'attacker only — it aims at one of MY DEAD creatures on the board (never a token): its card is in hand again, to be cast and paid once more' },
   { text: 'Return target fallen creature to the board.', target: 'fallen', note: 'attacker only — the REVIVAL: it aims at one of MY DEAD creatures on the board (never a token), which stands again where it fell, unpaid, with its counters and healed; it does not ARRIVE again (no Arrival line, no dual attack) and attacks at dusk. A whole creature for the price of the spell — strongest on the dearest body' },
-  { text: 'Neutralise the next creature your opponent casts.', target: 'none', note: 'a COUNTERSPELL, defender only — it waits, ARMED AND SEEN BY BOTH PLAYERS, for the attacker\'s next turn: their first creature is paid, spent and never lands. Also "the next spell" (every cast that is not a creature — both roles) and "the next card" (both roles). Not an unstoppable cast (it cannot be neutralised; a flicker still takes the creature). It holds the caster\'s ONE Legendary Effect slot (a forge, a blessing or another legendary trigger replaces it), and the opponent can bait it — that is the drawback. House of Nobles; a spell line or an Arrival only' },
+  { text: 'Neutralise 2 noncreature.', target: 'none', note: 'a TRAP — it LASTS, so it is a Legendary Effect\'s line (the caster\'s one slot). "Neutralise X." catches any cast; "Neutralise X creature." a creature; "Neutralise X noncreature." every cast that is not one (relics included); "Neutralise X relic." a relic or equipment. The first cast of that kind with cost X or less is paid, spent and does nothing — a dearer cast passes, and the trap keeps waiting; Unstoppable passes, and it keeps waiting. It waits, ARMED AND SEEN BY BOTH PLAYERS, all week until it springs — then the slot is free — and the opponent can bait it with a cheaper cast: that is the drawback. An `Arrival: Neutralise X …` waits ONE day on its creature and takes no slot. Price: X is the natural cost of the card; the whole-cast trap one over it, the creature trap one under' },
   { text: 'At the next dawn, gain mana of the neutralised spell\'s faction equal to its cost.', target: 'none', note: 'the DRAIN — the rider on a counterspell (Faction Drain): when the neutralise fires, the refused spell\'s cost is owed back to its caster\'s pool at the next dawn, in the refused spell\'s faction (a neutral spell\'s cost comes back open). It collects ONCE, when the trigger fires; a trigger that lapses unfired collects nothing, and a drain sprung on Sunday is owed a dawn that never comes' },
 ];
 
@@ -937,8 +952,8 @@ function parseEffect(t: string): SiegeEffect | null {
   if (t === 'shield target creature') return { kind: 'shield' };
   if (t === 'destroy every enemy enchantment on target creature') return { kind: 'break' };
   if (t === 'target creature gets double attack today. it dies at dusk') return { kind: 'frenzy' };
-  m = t.match(/^neutralise the next (creature|spell|card) your opponent casts$/);
-  if (m) return { kind: 'neutralise', what: m[1] as SiegeNeutralised };
+  m = t.match(/^neutralise (\d+)( creature| noncreature| relic)?$/);
+  if (m) return { kind: 'neutralise', what: (m[2]?.trim() || 'card') as SiegeNeutralised, maxCost: Number(m[1]) };
   if (t === 'at the next dawn, gain mana of the neutralised spell\'s faction equal to its cost') return { kind: 'drainTomorrow' };
   if (t === 'flicker the next creature your opponent casts') return { kind: 'flicker' };
   m = t.match(new RegExp(`^draw ${NUM} random cards? from your faction'?s? pool$`));
@@ -1117,7 +1132,7 @@ export function siegeEffectSummary(effect: SiegeEffect): string {
     case 'frenzy':
       return 'a creature attacks for double today and dies at dusk';
     case 'neutralise':
-      return `neutralise the next ${effect.what} the opponent casts`;
+      return `neutralise the next ${SIEGE_TRAP_TARGETS[effect.what]} the opponent casts at cost ${effect.maxCost} or less`;
     case 'drainTomorrow':
       return 'the drain — the refused spell\'s cost is owed back at the next dawn';
     case 'flicker':
@@ -1235,7 +1250,7 @@ export function isSiegeLegendary(card: { types: string[]; subTypes: string[] }):
 /** The lasting effects a Legendary Effect may carry: the ramp, the forge
  *  (cheaper relics), the blessing (counters on what I cast) and the wall
  *  that mends (card-script.md 0.64 — the Decrees). */
-export const isSiegeLegendaryEffect = (effect: SiegeEffect): boolean => effect.kind === 'income' || effect.kind === 'forge' || effect.kind === 'blessing' || effect.kind === 'rebuildEachDusk' || effect.kind === 'hostBuff' || effect.kind === 'weakenAttackers';
+export const isSiegeLegendaryEffect = (effect: SiegeEffect): boolean => effect.kind === 'income' || effect.kind === 'forge' || effect.kind === 'blessing' || effect.kind === 'rebuildEachDusk' || effect.kind === 'hostBuff' || effect.kind === 'weakenAttackers' || effect.kind === 'neutralise';
 
 /** What is wrong with a card as a Legendary Effect, or as a spell that is
  *  none: a lasting ramp on a spell IS a Legendary Effect, and a Legendary
@@ -1247,7 +1262,7 @@ export function siegeLegendaryIssue(card: { types: string[]; subTypes: string[];
   const { effects } = siegeScriptOf(card);
   const lasting = effects.filter(isSiegeLegendaryEffect);
   if (isSiegeLegendary(card)) {
-    return effects.length > 0 && lasting.length === effects.length ? null : 'a Legendary Effect carries only lasting effects ("Your city gives N more mana each day.", "Each dusk your castle gains N defence.", "Your relics cost N less.", "Creatures you cast arrive with a +N/+N counter.")';
+    return effects.length > 0 && lasting.length === effects.length ? null : 'a Legendary Effect carries only lasting effects ("Your city gives N more mana each day.", "Each dusk your castle gains N defence.", "Your relics cost N less.", "Creatures you cast arrive with a +N/+N counter.", "Neutralise 2 noncreature.")';
   }
   return lasting.length > 0 ? 'a spell whose effect lasts is a Legendary Effect' : null;
 }

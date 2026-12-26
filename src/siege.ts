@@ -84,6 +84,7 @@ import {
   type SiegeKeyword,
   type SiegeLastingEffect,
   type SiegeNeutralised,
+  SIEGE_TRAP_TARGETS,
 } from './siege-script.js';
 
 /** Every castle starts the week at this defence when its card carries no
@@ -391,6 +392,12 @@ export interface SiegeCounterspell {
    * stands on the board for all to read, and no slot of its own. */
   onBoard?: boolean;
   spent: boolean;
+  /** The cast's cost ceiling — a dearer cast passes, the trap keeps waiting. */
+  maxCost?: number;
+  /** A LEGENDARY EFFECT's trap: it waits all week, no dusk takes it — until
+   *  it springs or its caster arms another. An `Arrival:` trap waits one
+   *  day on its creature and takes no slot. */
+  lasting?: true;
 }
 
 /** A creature a FLICKER took off the board before it arrived. It stands
@@ -2676,14 +2683,17 @@ export function resolveSiegeDay(
           siegeScriptOf(source).effects.some((e) => e.kind === 'drainTomorrow')
             ? { drain: true }
             : {}),
-          ...(onBoard ? { onBoard: true } : {}),
+          maxCost: effect.kind === 'neutralise' ? effect.maxCost : undefined,
+          // the TRAP lasts — a Legendary Effect's line, in force until it
+          // springs; an Arrival's waits one day on its creature, no slot
+          ...(onBoard ? { onBoard: true } : { lasting: true }),
           spent: false,
         });
         emit(
           'set',
           effect.kind === 'flicker'
             ? 'waits — the next creature the opponent casts is flickered out; it returns at the next dawn'
-            : `waits — the next ${effect.what} the opponent casts is neutralised`,
+            : `waits — the next ${SIEGE_TRAP_TARGETS[effect.what]} the opponent casts with cost ${effect.maxCost} or less is neutralised`,
         );
         return;
       }
@@ -2862,7 +2872,7 @@ export function resolveSiegeDay(
    *  attacker's were cast today, the defender's yesterday. */
   const covering = (userId: string): SiegeCounterspell[] =>
     state.counterspells.filter(
-      (cs) => !cs.spent && cs.userId !== userId && cs.day === (cs.userId === attackerUserId ? input.day : input.day - 1),
+      (cs) => !cs.spent && cs.userId !== userId && (cs.lasting || cs.day === (cs.userId === attackerUserId ? input.day : input.day - 1)),
     );
   /** Is this cast caught by a LEGENDARY TRIGGER? The oldest covering counterspell that
    *  catches its kind springs: the cast was judged and PAID like any
@@ -2876,9 +2886,21 @@ export function resolveSiegeDay(
    *  answer to unstoppable. */
   const neutralised = (play: SiegePlayInput, kind: 'creature' | 'spell', emit: Emit, attack = 0): boolean => {
     const unstoppable = keywordsOf(play.card).includes('unstoppable');
-    const cs = covering(play.userId).find((c) =>
-      c.trigger === 'flicker' ? kind === 'creature' : !unstoppable && (c.what === 'card' || c.what === kind),
-    );
+    // the cast's kind as the trap reads it: a creature, a relic (an
+    // equipment too), or every cast that is not a creature
+    const castKind: 'creature' | 'relic' | 'spell' = play.card.types.includes('Creature')
+      ? 'creature'
+      : play.card.types.includes('Relic')
+        ? 'relic'
+        : 'spell';
+    const cs = covering(play.userId).find((c) => {
+      if (c.trigger === 'flicker') return kind === 'creature';
+      // an UNSTOPPABLE cast passes — the trap keeps waiting
+      if (unstoppable) return false;
+      // a dearer cast passes — the trap keeps waiting
+      if (c.maxCost != null && play.card.cost > c.maxCost) return false;
+      return c.what === 'card' || c.what === castKind || (c.what === 'noncreature' && castKind !== 'creature');
+    });
     if (!cs) return false;
     cs.spent = true;
     if (kind === 'creature') stopped += Math.max(0, attack);
@@ -2941,9 +2963,10 @@ export function resolveSiegeDay(
     cs.spent = true;
     events.push({ slot, cardId: cs.cardId, userId: cs.userId, kind: 'lapsed', text: `${cs.name ?? 'the counterspell'} waited in vain — nothing was cast for it to neutralise` });
   };
-  // what an earlier day left behind (a day that was never fought out)
+  // what an earlier day left behind (a day that was never fought out) —
+  // a LASTING trap is never taken by a skipped day
   for (const cs of state.counterspells) {
-    if (!cs.spent && cs.day < input.day - (cs.userId === attackerUserId ? 0 : 1)) cs.spent = true;
+    if (!cs.spent && !cs.lasting && cs.day < input.day - (cs.userId === attackerUserId ? 0 : 1)) cs.spent = true;
   }
   /** The play being resolved — a counterspell takes its card's name. */
   let playing: SiegePlayInput | undefined;
@@ -3289,9 +3312,10 @@ export function resolveSiegeDay(
     };
     // the day is over: yesterday's counterspells of the defender, today's
     // of the attacker — and on
-    // Sunday the defender's own, with no turn left to wait for
+    // Sunday the defender's own, with no turn left to wait for. A LASTING
+    // trap is a Legendary Effect's: no dusk takes it.
     for (const cs of state.counterspells) {
-      if (cs.spent) continue;
+      if (cs.spent || cs.lasting) continue;
       if (cs.userId === attackerUserId || cs.day < input.day || input.day >= SIEGE_LAST_DAY) lapse(cs, Number.MAX_SAFE_INTEGER);
     }
     const host = [...board.values()].filter((c) => !c.dead && c.base.userId === attackerUserId);
@@ -3500,6 +3524,9 @@ export function siegeBackInHand(state: SiegeState, results: readonly SiegeDayRes
 export function siegeWaiting(state: SiegeState, attackerUserId: string, day: number, window: SiegeWindow | null): SiegeCounterspell[] {
   return state.counterspells.filter((cs) => {
     if (cs.spent || window == null) return false;
+    // a LASTING trap is a Legendary Effect's: it waits in the open all week
+    // until it springs — both windows see it, until the week has no day left
+    if (cs.lasting) return window === 'open' || day < SIEGE_LAST_DAY;
     if (window === 'done') return cs.userId !== attackerUserId && cs.day === day && day < SIEGE_LAST_DAY;
     return cs.day === day || (cs.userId !== attackerUserId && cs.day === day - 1);
   });
