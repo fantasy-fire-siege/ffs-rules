@@ -362,7 +362,6 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     book: 'creatures with attack N or less deal no damage this turn — a pump gets a small one through.',
   },
   ward: {
-    rule: 'The first N damage is prevented.',
     side: 'defender',
     answeredBy: 'focussed strike goes through it',
     book: 'the first N damage your wall takes this turn is prevented.',
