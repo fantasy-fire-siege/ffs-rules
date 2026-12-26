@@ -1153,6 +1153,8 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
       return defending ? null : SIEGE_NO_HOST;
     case 'castleWard':
       return defending ? null : 'only the defended castle wards itself';
+    case 'castleCap':
+      return defending ? null : 'only the defended castle caps its damage';
     case 'wall':
     case 'aura':
     case 'peace':
@@ -1480,6 +1482,7 @@ export function siegeEffectMagnitude(effect: SiegeEffect): number | null {
       return effect.attack + effect.defence;
     case 'blast':
     case 'castleWard':
+    case 'castleCap':
     case 'hostBuff':
     case 'toll':
       return effect.amount;
@@ -1703,6 +1706,11 @@ export function resolveSiegeDay(
   // no damage today (a pump gets a small one through; focussed strike and
   // infiltrate go through)
   let palisade: number | null = null;
+  // the defenders' RAMPART — the day's CAP on creature damage, counted
+  // together (a focussed strike goes through, uncapped; a spell's strike
+  // is no creature attacking)
+  let cap: number | null = null;
+  let capSpent = 0;
   // the defenders' WARD — the castle's pool for the day: the first N damage it
   // would take is prevented (a focussed strike goes through it). Two wards
   // cast add; the pool is spent by whatever lands, dusk swings and spells alike.
@@ -1831,6 +1839,13 @@ export function resolveSiegeDay(
     if (!through && dealt > 0 && ward > 0) {
       const prevented = Math.min(ward, dealt);
       ward -= prevented;
+      dealt -= prevented;
+    }
+    // … and the RAMPART caps what the creatures put through, together
+    if (!through && who && cap != null && dealt > 0) {
+      const allowed = Math.max(0, cap - capSpent);
+      const prevented = Math.max(0, dealt - allowed);
+      capSpent += dealt - prevented;
       dealt -= prevented;
     }
     state.wall -= dealt;
@@ -2644,6 +2659,12 @@ export function resolveSiegeDay(
       case 'castleWard':
         // two wards on one day add — the pool grows
         ward += effect.amount;
+        emit('walled', siegeEffectSummary(effect));
+        return;
+      case 'castleCap':
+        // one rampart a day — the last one cast holds
+        cap = effect.amount;
+        capSpent = 0;
         emit('walled', siegeEffectSummary(effect));
         return;
       case 'edict': {

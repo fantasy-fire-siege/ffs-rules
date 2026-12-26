@@ -235,6 +235,7 @@ export type SiegeAnswer =
   | 'peace'
   | 'palisade'
   | 'ward'
+  | 'rampart'
   | 'wall'
   | 'wipe'
   | 'blast'
@@ -328,6 +329,12 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     answeredBy: 'focussed strike goes through it',
     book: 'The first N damage your wall takes this turn is prevented.',
   },
+  rampart: {
+    rule: 'The castle takes at most N damage today — one huge hitter is blunted to it.',
+    side: 'defender',
+    answeredBy: 'focussed strike goes through it, uncapped; a spell’s strike is no creature attacking',
+    book: 'Your wall takes at most N damage this turn.',
+  },
   wall: {
     rule: 'The wall rises, for good.',
     side: 'defender',
@@ -365,6 +372,10 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
 export const siegeNeutraliseRule = (effect: Extract<SiegeEffect, { kind: 'neutralise' }>): string =>
   `The next ${SIEGE_TRAP_TARGETS[effect.what]} your opponent casts with cost ${effect.maxCost} or less is paid, spent and does nothing. It waits, armed and seen.`;
 
+/** The RAMPART's reminder, as its face prints it. */
+export const siegeRampartRule = (effect: Extract<SiegeEffect, { kind: 'castleCap' }>): string =>
+  `The castle takes at most ${effect.amount} damage today — one huge hitter is blunted to it.`;
+
 export const SIEGE_ANSWERS = Object.keys(SIEGE_ANSWER_RULES) as SiegeAnswer[];
 
 /** The answer an effect carries, or null — the attacker's own effects
@@ -395,6 +406,8 @@ export const siegeAnswerOf = (effect: SiegeEffect): SiegeAnswer | null => {
       return 'palisade';
     case 'castleWard':
       return 'ward';
+    case 'castleCap':
+      return 'rampart';
     case 'wall':
       return 'wall';
     case 'wipe':
@@ -423,6 +436,7 @@ export const siegeAnswerReminder = (line: string): string => {
   const it = t.match(/^(?:it|that creature) (.+)$/);
   const effect = parseEffect(it ? `target creature ${it[1]}` : t);
   if (effect?.kind === 'neutralise') return siegeNeutraliseRule(effect);
+  if (effect?.kind === 'castleCap') return siegeRampartRule(effect);
   const answer = effect && siegeAnswerOf(effect);
   if (answer) return SIEGE_ANSWER_RULES[answer].rule;
   const enchanted = t.match(/^(?:enchanted creature|bearer) (.+)$/);
@@ -473,6 +487,11 @@ export type SiegeEffect =
   /** The defended castle's wall rises (permanent). */
   | { kind: 'wall'; defence: number }
   | { kind: 'castleWard'; amount: number }
+  /** THE RAMPART — the defended castle takes AT MOST `amount` damage
+   *  today, creature hits counted together (a focussed strike goes
+   *  through, uncapped; a spell's strike is no creature attacking). Where
+   *  the ward answers many small hits, the rampart answers one huge one. */
+  | { kind: 'castleCap'; amount: number }
   /** The castle's wall is hit directly — the enemy's (an attacker only),
    *  or with `whoever` THE castle, even when its own defender casts it. */
   | { kind: 'ram'; damage: number; whoever?: true }
@@ -789,6 +808,7 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Target creature with a +1/+1 counter gains dual attack today.', target: 'own', note: 'the same for a creature that has GROWN (any +X/+Y counter) — and it may give dual attack (double damage to the castle that day, on any day) or focussed strike as well. The one line a relic may aim: "Use: Target creature with a +1/+1 counter gains dual attack today." Nothing without a source of counters' },
   { text: 'Your castle gains 2 defence.', target: 'none', note: 'permanent wall; does nothing while attacking' },
   { text: 'Your castle takes 2 less damage today.', target: 'none', note: "defender only — a WARD: the castle's pool for the day. The first N damage it would take is prevented — from dusk swings and from spells alike; a focussed strike goes through it, two wards add. THE protective answer priced cheap: the day's partial shield, a mana under Peace" },
+  { text: 'Your castle takes at most 3 damage today.', target: 'none', note: "defender only — the RAMPART: the day's CAP on creature damage, hits counted together (a focussed strike goes through it, uncapped; a spell's strike is no creature attacking). Where the ward answers many small hits, the rampart answers ONE huge hitter. 2 mana at 4, 3 at 2 — near-peace at the small numbers" },
   { text: 'Deal 2 damage to the enemy castle.', target: 'none', note: 'does nothing while defending' },
   { text: 'Deal 2 damage to the castle.', target: 'none', note: 'hits the defended castle whoever casts it — a price for the defender, a gift for the attacker' },
   { text: 'Your host gets +1/+1 today.', target: 'none', note: 'all my creatures; or a subtype: "Your Soldiers get +1/+1 today."' },
@@ -931,6 +951,8 @@ function parseEffect(t: string): SiegeEffect | null {
   if (m) return { kind: 'wall', defence: Number(m[1]) };
   m = t.match(/^your castle takes (\d+) less damage today$/);
   if (m) return { kind: 'castleWard', amount: Number(m[1]) };
+  m = t.match(/^your castle takes at most (\d+) damage today$/);
+  if (m) return { kind: 'castleCap', amount: Number(m[1]) };
   m = t.match(/^deal (\d+) damage to the enemy castle$/);
   if (m) return { kind: 'ram', damage: Number(m[1]) };
   m = t.match(/^deal (\d+) damage to the castle$/);
@@ -1115,6 +1137,8 @@ export function siegeEffectSummary(effect: SiegeEffect): string {
       return `castle wall +${effect.defence}`;
     case 'castleWard':
       return `the castle takes −${effect.amount} damage today`;
+    case 'castleCap':
+      return `the castle takes at most ${effect.amount} damage today`;
     case 'ram':
       return effect.whoever ? `${effect.damage} damage to the castle` : `${effect.damage} damage to the enemy castle`;
     case 'buff':
