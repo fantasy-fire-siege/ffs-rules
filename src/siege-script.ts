@@ -319,13 +319,13 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     book: 'it does not attack this turn. Flying answers it.',
   },
   dampen: {
-    rule: 'Indestructible can be killed, a flyer frozen, deadly fires no more.',
+    rule: 'The indestructible dies; a flyer freezes.',
     side: 'defender',
     answeredBy: 'ranged, sanctuary and a bodyguard (it targets); today only',
     book: 'it has no keywords this turn — indestructible can be killed, a flyer frozen, deadly fires no more.',
   },
   bounce: {
-    rule: 'Counters are lost; a token is gone for good.',
+    rule: 'Counters are lost.',
     side: 'defender',
     answeredBy: 'ranged, sanctuary and a bodyguard (it targets)',
     book: 'its counters are lost; a token is gone for good.',
@@ -341,12 +341,10 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     book: 'every attacker is smaller until the turn ends.',
   },
   curse: {
-    rule: 'For good, while the enchantment stays.',
     side: 'defender',
     answeredBy: 'overrun keeps its attack; break strips the card',
   },
   bind: {
-    rule: 'While the enchantment stays.',
     side: 'defender',
     answeredBy: 'flying (a flyer refuses it); break strips the card',
   },
@@ -356,19 +354,19 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     book: 'no creature deals damage to your wall this turn.',
   },
   palisade: {
-    rule: 'A pump gets a small one through.',
+    rule: 'A pump gets through.',
     side: 'defender',
     answeredBy: 'focussed strike and infiltrate go through it; a bigger body walks through',
     book: 'creatures with attack N or less deal no damage this turn — a pump gets a small one through.',
   },
   ward: {
-    rule: 'The first N damage is prevented — from dusk swings and spells alike.',
+    rule: 'The first N damage is prevented.',
     side: 'defender',
     answeredBy: 'focussed strike goes through it',
     book: 'the first N damage your wall takes this turn is prevented.',
   },
   rampart: {
-    rule: 'Creature hits counted together — one huge hitter is blunted to it.',
+    rule: 'Creature hits counted together.',
     side: 'defender',
     answeredBy: 'focussed strike goes through it, uncapped; a spell’s strike is no creature attacking',
     book: 'your wall takes at most N damage this turn.',
@@ -406,7 +404,7 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
 
 /** The RAMPART's reminder, as its face prints it. */
 export const siegeRampartRule = (effect: Extract<SiegeEffect, { kind: 'castleCap' }>): string =>
-  `The castle takes at most ${effect.amount} damage today — one huge hitter is blunted to it.`;
+  'Creature hits counted together.';
 
 export const SIEGE_ANSWERS = Object.keys(SIEGE_ANSWER_RULES) as SiegeAnswer[];
 
