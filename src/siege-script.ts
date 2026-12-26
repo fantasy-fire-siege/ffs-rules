@@ -211,6 +211,36 @@ export const SIEGE_SPELL_KEYWORDS: SiegeKeyword[] = ['unstoppable'];
 
 export const SIEGE_KEYWORDS = Object.keys(SIEGE_KEYWORD_RULES) as SiegeKeyword[];
 
+/**
+ * The keywords' wording as the TABLE RULES print it — the duel says "turn"
+ * and "enemy wall", and speaks of the creature in the third person. Where
+ * an entry is absent the reminder text itself is printed
+ * (scripts/sync-table-rules.mjs rewrites the book's keyword page from
+ * `SIEGE_KEYWORD_RULES` + this, so the book cannot drift).
+ */
+export const SIEGE_KEYWORD_BOOK: Partial<Record<SiegeKeyword, string>> = {
+  flying: 'cannot be frozen.',
+  ranged: 'a spell that targets it costs 1 more.',
+  deadly: 'when a spell kills it, it deals its attack to the enemy wall.',
+  overrun: 'its attack cannot be reduced.',
+  'focussed strike': 'its damage to the wall cannot be prevented.',
+  'dual attack': 'the turn it arrives, it hits the enemy wall at once, double — and does not attack again that turn.',
+  charge: 'it only attacks together with another creature.',
+  fatigue: 'it does not attack the turn it arrives.',
+  swarm: '+1/+0 for each other creature you have.',
+  shifting: 'arrives as X/X; roll a die, 1 to 4.',
+  sanctuary: 'on the day it arrives and the day after, enemy spells cannot target it.',
+  infiltrate: "a city's own text does not stop it.",
+  bodyguard: 'while it stands, enemy spells can only target creatures with bodyguard.',
+  indestructible: 'damage and "destroy" do nothing to it.',
+  unstoppable: 'cannot be neutralised.',
+  afterlife: 'the first time it dies this game, it stands up at its owner’s next dawn.',
+  tide: 'at each dawn, +1/+0.',
+  plunder: 'each time its attack reaches a wall, +1/+0 for good.',
+  servant: 'the first time one of its owner’s other creatures is destroyed in a turn, it dies instead.',
+  flow: '+1/+1 whenever its owner casts a noncreature spell.',
+};
+
 // ── the answers (the defender's keywords) ─────────────────────────────────────
 
 /**
@@ -262,6 +292,7 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     rule: 'A wound heals at dusk; it dies at 0 defence. The big ones walk through it.',
     side: 'hybrid',
     answeredBy: 'a big body walks through; indestructible ignores it; deadly fires back',
+    book: 'a wound heals at the end of the turn; at 0 defence it dies. The big ones walk through it.',
   },
   destroy: {
     rule: 'It dies outright, counters and all.',
@@ -272,6 +303,7 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     rule: 'No target — the attacker’s weakest creature simply dies.',
     side: 'defender',
     answeredBy: 'no target, so ranged, sanctuary and a bodyguard do not help; a token can take the fall',
+    book: 'no target — the weakest enemy creature simply dies.',
   },
   freeze: {
     rule: 'It does not attack today. Flying answers it.',
@@ -283,6 +315,7 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     rule: 'It has no keywords today — indestructible can be killed, a flyer frozen, deadly fires no more.',
     side: 'defender',
     answeredBy: 'ranged, sanctuary and a bodyguard (it targets); today only',
+    book: 'it has no keywords this turn — indestructible can be killed, a flyer frozen, deadly fires no more.',
   },
   bounce: {
     rule: 'It goes back to its owner’s hand — its counters are lost, a token is gone for good.',
@@ -356,6 +389,7 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     rule: 'It waits, armed and seen: the next cast of the named kind is paid, spent and does nothing.',
     side: 'hybrid',
     answeredBy: 'an unstoppable cast passes, and the trap keeps waiting',
+    book: 'it waits, armed and seen, all week: the first cast of that kind with cost X or less is paid, spent and does nothing.',
   },
   flicker: {
     rule: 'It waits: the next creature they cast is taken out and stands up at the next dawn.',
