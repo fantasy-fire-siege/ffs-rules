@@ -373,7 +373,6 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     book: 'your wall takes at most N damage this turn.',
   },
   wall: {
-    rule: 'For good.',
     side: 'defender',
     book: 'your wall rises, for good.',
   },
