@@ -1,6 +1,6 @@
 {
   "name": "ffs-rules",
-  "version": "0.78.0",
+  "version": "0.79.0",
   "description": "The Fantasy Fire Siege rules reader: the card model, the card script (a card's rules text IS its definition) and the siege's playability check. The copy set repositories build on.",
   "type": "module",
   "license": "MIT",

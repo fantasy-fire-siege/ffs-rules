@@ -40,9 +40,14 @@
  *
  * Keywords — the whole list: flying, ranged, deadly, overrun, focussed strike,
  * dual attack, fatigue, swarm, shifting, sanctuary, infiltrate, bodyguard,
- * indestructible, uncounterable.
- * Only the ATTACKER has creatures, so every keyword is about how a
+ * indestructible, uncounterable, afterlife, tide, plunder, servant, flow.
+ * Only the ATTACKER has creatures, so every creature keyword is about how a
  * creature is answered (`SIEGE_KEYWORD_RULES`).
+ *
+ * The ANSWERS — the defender's evergreen, a named verb a spell prints whose
+ * rule is known (`SIEGE_ANSWER_RULES`): bolt, destroy, edict, freeze, bounce,
+ * weaken, rout, curse, bind, peace, ward, wall, wipe, blast — and the ones
+ * BOTH roles share: neutralise, flicker, break.
  *
  * Effects — the whole list:
  *
@@ -198,6 +203,205 @@ const ARRIVAL_KEYWORDS: SiegeKeyword[] = ['dual attack', 'fatigue'];
 const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'uncounterable', 'afterlife', 'tide', 'plunder', 'servant', 'flow'];
 
 export const SIEGE_KEYWORDS = Object.keys(SIEGE_KEYWORD_RULES) as SiegeKeyword[];
+
+// ── the answers (the defender's keywords) ─────────────────────────────────────
+
+/**
+ * A NAMED ANSWER — the defender's evergreen: a verb a spell prints
+ * ("Freeze target creature.") whose one-line rule the engine, the card
+ * face, the design brief and the rules book all hold. The mirror of a
+ * creature keyword (siege.md rule 7): the attacker's keywords are about
+ * being answered, and the answers NAME what answers the host. The card
+ * writes the line; nobody writes the explanation.
+ */
+export type SiegeAnswer =
+  | 'bolt'
+  | 'destroy'
+  | 'edict'
+  | 'freeze'
+  | 'bounce'
+  | 'weaken'
+  | 'rout'
+  | 'curse'
+  | 'bind'
+  | 'peace'
+  | 'ward'
+  | 'wall'
+  | 'wipe'
+  | 'blast'
+  | 'neutralise'
+  | 'flicker'
+  | 'break';
+
+export interface SiegeAnswerRule {
+  /** The one-line rule, as a card face and the popover print it. */
+  rule: string;
+  /** The suite: the defender's answer, or one BOTH roles share. */
+  side: 'defender' | 'hybrid';
+  /** How the attacker plays around it — empty when nothing shields a
+   *  creature from it. */
+  answeredBy?: string;
+  /** The wording the table rules print (the duel says "turn" and "wall");
+   *  when absent, `rule` itself. */
+  book?: string;
+}
+
+/** Every answer with its one-line rule — the defender's reminder text. */
+export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
+  bolt: {
+    rule: 'A wound heals at dusk; it dies at 0 defence. The big ones walk through it.',
+    side: 'hybrid',
+    answeredBy: 'a big body walks through; indestructible ignores it; deadly fires back',
+  },
+  destroy: {
+    rule: 'It dies outright, counters and all.',
+    side: 'defender',
+    answeredBy: 'indestructible; a shield takes the blow; deadly fires back',
+  },
+  edict: {
+    rule: 'No target — the attacker’s weakest creature simply dies.',
+    side: 'defender',
+    answeredBy: 'no target, so ranged, sanctuary and a bodyguard do not help; a token can take the fall',
+  },
+  freeze: {
+    rule: 'It does not attack today. Flying answers it.',
+    side: 'defender',
+    answeredBy: 'flying',
+    book: 'It does not attack this turn. Flying answers it.',
+  },
+  bounce: {
+    rule: 'It goes back to its owner’s hand — its counters are lost, a token is gone for good.',
+    side: 'defender',
+    answeredBy: 'ranged, sanctuary and a bodyguard (it targets)',
+  },
+  weaken: {
+    rule: 'Smaller until dusk — dead at 0 defence.',
+    side: 'defender',
+    answeredBy: 'overrun keeps its attack',
+    book: 'Smaller until the turn ends — dead at 0 defence.',
+  },
+  rout: {
+    rule: 'Every attacker is smaller until dusk.',
+    side: 'defender',
+    answeredBy: 'overrun keeps its attack',
+    book: 'Every attacker is smaller until the turn ends.',
+  },
+  curse: {
+    rule: 'Smaller for good, while the enchantment stays.',
+    side: 'defender',
+    answeredBy: 'overrun keeps its attack; break strips the card',
+  },
+  bind: {
+    rule: 'It cannot attack, while the enchantment stays.',
+    side: 'defender',
+    answeredBy: 'flying (a flyer refuses it); break strips the card',
+  },
+  peace: {
+    rule: 'No creature deals damage to the castle today.',
+    side: 'defender',
+    answeredBy: 'focussed strike goes through it',
+    book: 'No creature deals damage to your wall this turn.',
+  },
+  ward: {
+    rule: 'The first N damage the castle takes today is prevented.',
+    side: 'defender',
+    answeredBy: 'focussed strike goes through it',
+    book: 'The first N damage your wall takes this turn is prevented.',
+  },
+  wall: {
+    rule: 'The wall rises, for good.',
+    side: 'defender',
+    book: 'Your wall rises, for good.',
+  },
+  wipe: {
+    rule: 'Every creature that stood there the day before dies.',
+    side: 'defender',
+    answeredBy: 'indestructible survives it; today’s arrivals are safe',
+    book: 'Every creature that stood there last turn dies.',
+  },
+  blast: {
+    rule: 'N damage to every creature that stood there the day before.',
+    side: 'defender',
+    answeredBy: 'indestructible ignores it; the big ones live',
+    book: 'N damage to every creature that stood there last turn.',
+  },
+  neutralise: {
+    rule: 'It waits, armed and seen: the next cast of the named kind is paid, spent and does nothing.',
+    side: 'hybrid',
+    answeredBy: 'an uncounterable creature passes, and the trap keeps waiting',
+  },
+  flicker: {
+    rule: 'It waits: the next creature they cast is taken out and stands up at the next dawn.',
+    side: 'defender',
+    answeredBy: 'an uncounterable creature passes',
+    book: 'It waits: the next creature they cast is taken out and stands up next turn.',
+  },
+  break: {
+    rule: 'Every enchantment the opponent put on a creature is destroyed.',
+    side: 'hybrid',
+  },
+};
+
+export const SIEGE_ANSWERS = Object.keys(SIEGE_ANSWER_RULES) as SiegeAnswer[];
+
+/** The answer an effect carries, or null — the attacker's own effects
+ *  (pumps, grants, tokens, mana) are no answer. */
+export const siegeAnswerOf = (effect: SiegeEffect): SiegeAnswer | null => {
+  switch (effect.kind) {
+    case 'damage':
+      return effect.mine ? null : 'bolt';
+    case 'weaken':
+      return 'weaken';
+    case 'destroy':
+      return 'destroy';
+    case 'freeze':
+      return 'freeze';
+    case 'bounce':
+      return 'bounce';
+    case 'aura':
+      return 'rout';
+    case 'curse':
+      return 'curse';
+    case 'bind':
+      return 'bind';
+    case 'peace':
+      return 'peace';
+    case 'castleWard':
+      return 'ward';
+    case 'wall':
+      return 'wall';
+    case 'wipe':
+      return 'wipe';
+    case 'blast':
+      return 'blast';
+    case 'edict':
+      return 'edict';
+    case 'neutralise':
+      return 'neutralise';
+    case 'flicker':
+      return 'flicker';
+    case 'break':
+      return 'break';
+    default:
+      return null;
+  }
+};
+
+/** The answer's reminder for one printed line, or '' — what a defender's
+ *  or shared spell line gains after its dash (`siegeTextLines`). An
+ *  "It …" line is read as the targeted line before it, an enchantment's
+ *  "Enchanted creature …" as its lasting effect. */
+export const siegeAnswerReminder = (line: string): string => {
+  const t = line.replace(/\.$/, '').trim().toLowerCase();
+  const it = t.match(/^(?:it|that creature) (.+)$/);
+  const effect = parseEffect(it ? `target creature ${it[1]}` : t);
+  const answer = effect && siegeAnswerOf(effect);
+  if (answer) return SIEGE_ANSWER_RULES[answer].rule;
+  const enchanted = t.match(/^(?:enchanted creature|bearer) (.+)$/);
+  const lasting = enchanted ? parseLasting(enchanted[1]!) : null;
+  const lastingAnswer = lasting && siegeAnswerOf(lasting);
+  return (lastingAnswer && SIEGE_ANSWER_RULES[lastingAnswer].rule) || '';
+};
 
 // ── effects ───────────────────────────────────────────────────────────────────
 
@@ -1365,7 +1569,9 @@ const grantedRule = (line: string): string => {
 /**
  * A card's rules text as it is PRINTED — on the rendered card and in the
  * card popover alike: every keyword on its own line with its one-line
- * rule, then the card's other lines as written. `extraKeywords` adds what
+ * rule, then the card's other lines as written — where a defender's or
+ * shared spell line carries its ANSWER's rule (a "Freeze target
+ * creature." prints what freeze does). `extraKeywords` adds what
  * a creature holds beyond its print (granted on the board today).
  */
 export function siegeTextLines(card: { types: string[]; subTypes?: string[]; ruleText: string }, extraKeywords: string[] = []): SiegeTextLine[] {
@@ -1393,6 +1599,9 @@ export function siegeTextLines(card: { types: string[]; subTypes?: string[]; rul
       head: k.charAt(0).toUpperCase() + k.slice(1),
       rule: SIEGE_KEYWORD_RULES[k as SiegeKeyword] ?? '',
     })),
-    ...rest.filter((line) => !isPactLine(line)).map((line) => ({ head: line, rule: (isCreature ? woundedRule(line) : '') || grantedRule(line) })),
+    ...rest.filter((line) => !isPactLine(line)).map((line) => ({
+      head: line,
+      rule: (isCreature ? woundedRule(line) : '') || grantedRule(line) || (isCreature ? '' : siegeAnswerReminder(line)),
+    })),
   ];
 }
