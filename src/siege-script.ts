@@ -893,7 +893,7 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Return target creature to your hand.', target: 'own', note: 'attacker only — one of MY creatures comes back with its card, to be cast (and paid) again: its Arrival once more, or out of a sweeper\'s way. Counters and attached enchantments are lost' },
   { text: 'Return target fallen creature to your hand.', target: 'fallen', note: 'attacker only — it aims at one of MY DEAD creatures on the board (never a token): its card is in hand again, to be cast and paid once more' },
   { text: 'Return target fallen creature to the board.', target: 'fallen', note: 'attacker only — the REVIVAL: it aims at one of MY DEAD creatures on the board (never a token), which stands again where it fell, unpaid, with its counters and healed; it does not ARRIVE again (no Arrival line, no dual attack) and attacks at dusk. A whole creature for the price of the spell — strongest on the dearest body' },
-  { text: 'Neutralise a noncreature with cost 2 or less.', target: 'none', note: 'a TRAP — it STAYS IN PLAY: it LASTS, so it is a Legendary Effect\'s line (the caster\'s one slot). "Neutralise a card with cost X or less." catches any cast; "… a creature …" a creature; "… a noncreature …" every cast that is not one (relics included); "… a relic …" a relic or equipment. The first cast of that kind with cost X or less is paid, spent and does nothing — a dearer cast passes, and the trap KEEPS WAITING — it stays in play, armed and seen by both players, all week until it springs (then the slot is free); Unstoppable passes, and it keeps waiting; the opponent can bait it with a cheaper cast. An `Arrival: Neutralise a creature with cost X or less.` waits ONE day on its creature, no slot. Price: X is the natural cost of the card; the whole-cast trap one over it, the creature trap one under' },
+  { text: 'Neutralise a noncreature with cost 2 or less.', target: 'none', note: 'a TRAP — it STAYS IN PLAY of its own accord (0.90): NO trap card is a Legendary Effect — a plain spell carries the trap, takes NO slot, replaces nothing, dismisses nothing, and several traps may wait at once. "Neutralise a card with cost X or less." catches any cast; "… a creature …" a creature; "… a noncreature …" every cast that is not one (relics included); "… a relic …" a relic or equipment. The first cast of that kind with cost X or less is paid, spent and does nothing — a dearer cast passes, and the trap KEEPS WAITING — it stays in play, armed and seen by both players, all week until it springs; Unstoppable passes, and it keeps waiting; the opponent can bait it with a cheaper cast. An `Arrival: Neutralise a creature with cost X or less.` waits ONE day on its creature, no slot. The RIDERS beside a trap: the drain, a one-line mana burst, a wall rider, the tribe cost cut. Price: X is the natural cost of the card; the whole-cast trap one over it, the creature trap one under' },
   { text: 'At the next dawn, gain mana of the neutralised spell\'s faction equal to its cost.', target: 'none', note: 'the DRAIN — the rider on a counterspell (Faction Drain): when the neutralise fires, the refused spell\'s cost is owed back to its caster\'s pool at the next dawn, in the refused spell\'s faction (a neutral spell\'s cost comes back open). It collects ONCE, when the trigger fires; a trigger that lapses unfired collects nothing, and a drain sprung on Sunday is owed a dawn that never comes' },
 ];
 
@@ -1380,13 +1380,16 @@ export function siegeLegendaryIssue(card: { types: string[]; subTypes: string[];
   const trap = effects.some((e) => e.kind === 'neutralise');
   const rider = (e: SiegeEffect): boolean =>
     e.kind === 'drainTomorrow' || e.kind === 'mana' || e.kind === 'wall' || e.kind === 'cost less';
-  const ok = effects.every((e) => isSiegeLegendaryEffect(e) || (trap && rider(e)));
+  const ok = effects.every((e) => isSiegeLegendaryEffect(e) || (trap && rider(e)) || e.kind === 'peace');
   if (isSiegeLegendary(card)) {
     return effects.length > 0 && ok ? null : 'a Legendary Effect carries only lasting effects ("Your city gives N more mana each day.", "Each dusk your castle gains N defence.", "Your relics cost N less.", "Creatures you cast arrive with a +N/+N counter.", "Neutralise 2 noncreature.")';
   }
   // a TRAP is its own duration (card-script.md 0.90): a plain spell may
   // carry one, with its riders — only a lasting effect of the slot's own
-  // (a forge, a ramp, a blessing, …) forces the Legendary Effect on
+  // (a forge, a ramp, a blessing, …) forces the Legendary Effect on. A
+  // LEGENDARY Effect may carry, beside its lasting lines, a ONE-DAY PEACE
+  // — the decree's first day is quiet (card-script.md 0.91, the Empty
+  // Throne); a plain spell with the same mix is still one of the slot's.
   return effects.some((e) => isSiegeLegendaryEffect(e) && e.kind !== 'neutralise' && !(trap && rider(e)))
     ? 'a spell whose effect lasts is a Legendary Effect'
     : null;
