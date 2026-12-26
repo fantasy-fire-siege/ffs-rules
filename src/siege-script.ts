@@ -389,7 +389,6 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     book: 'n damage to every creature that stood there last turn.',
   },
   neutralise: {
-    rule: 'It stays in play, armed and seen, until it springs.',
     side: 'hybrid',
     answeredBy: 'an unstoppable cast passes, and the trap keeps waiting; a dearer cast too',
     book: 'it stays in play, armed and seen, all week: the first cast of that kind with cost X or less is paid, spent and does nothing.',
@@ -404,10 +403,6 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     book: 'every enchantment the opponent put on a creature is destroyed.',
   },
 };
-
-/** A NEUTRALISE TRAP's reminder, as its face prints it. */
-export const siegeNeutraliseRule = (effect: Extract<SiegeEffect, { kind: 'neutralise' }>): string =>
-  `It stays in play, armed and seen: the next ${SIEGE_TRAP_TARGETS[effect.what]} your opponent casts with cost ${effect.maxCost} or less is paid, spent and does nothing.`;
 
 /** The RAMPART's reminder, as its face prints it. */
 export const siegeRampartRule = (effect: Extract<SiegeEffect, { kind: 'castleCap' }>): string =>
@@ -472,7 +467,6 @@ export const siegeAnswerReminder = (line: string): string => {
   const t = line.replace(/\.$/, '').trim().toLowerCase();
   const it = t.match(/^(?:it|that creature) (.+)$/);
   const effect = parseEffect(it ? `target creature ${it[1]}` : t);
-  if (effect?.kind === 'neutralise') return siegeNeutraliseRule(effect);
   if (effect?.kind === 'castleCap') return siegeRampartRule(effect);
   const answer = effect && siegeAnswerOf(effect);
   if (answer) return SIEGE_ANSWER_RULES[answer].rule ?? '';
