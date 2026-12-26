@@ -343,10 +343,12 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
   curse: {
     side: 'defender',
     answeredBy: 'overrun keeps its attack; break strips the card',
+    book: 'smaller for as long as the curse stands, and dead at 0 defence; a shield takes a curse that would kill, break strips it',
   },
   bind: {
     side: 'defender',
     answeredBy: 'flying (a flyer refuses it); break strips the card',
+    book: 'out of every dusk for as long as it stands — the creature cannot attack; flying refuses it, break strips the card',
   },
   peace: {
     side: 'defender',
@@ -388,6 +390,7 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
   },
   neutralise: {
     side: 'hybrid',
+    rule: 'it stays in play, armed and seen, all week until it springs',
     answeredBy: 'an unstoppable cast passes, and the trap keeps waiting; a dearer cast too',
     book: 'it stays in play, armed and seen, all week: the first cast of that kind with cost X or less is paid, spent and does nothing.',
   },
@@ -460,7 +463,9 @@ export const siegeAnswerOf = (effect: SiegeEffect): SiegeAnswer | null => {
 /** The answer's reminder for one printed line, or '' — what a defender's
  *  or shared spell line gains after its dash (`siegeTextLines`). An
  *  "It …" line is read as the targeted line before it, an enchantment's
- *  "Enchanted creature …" as its lasting effect. */
+ *  "Enchanted creature …" as its lasting effect. A TRAP's staying-in-force
+ *  prints on every trap — no trap card is a Legendary Effect any more
+ *  (card-script.md 0.90). */
 export const siegeAnswerReminder = (line: string): string => {
   const t = line.replace(/\.$/, '').trim().toLowerCase();
   const it = t.match(/^(?:it|that creature) (.+)$/);
@@ -1357,8 +1362,10 @@ export function isSiegeLegendary(card: { types: string[]; subTypes: string[] }):
 /** The lasting effects a Legendary Effect may carry: the ramp, the forge
  *  (cheaper relics), the blessing (counters on what I cast), the wall
  *  that mends (card-script.md 0.64 — the Decrees) — and the TRAP
- *  (card-script.md 0.81), beside which a DRAIN rider and a one-line mana
- *  burst are allowed. */
+ *  (card-script.md 0.81), beside which a DRAIN rider, a one-line mana
+ *  burst, a wall rider and a TRIBE COST CUT are allowed. A trap itself is
+ *  NO Legendary Effect: it is its own duration, and no trap card is one
+ *  (card-script.md 0.90 — the decoupling). */
 export const isSiegeLegendaryEffect = (effect: SiegeEffect): boolean => effect.kind === 'income' || effect.kind === 'forge' || effect.kind === 'blessing' || effect.kind === 'rebuildEachDusk' || effect.kind === 'hostBuff' || effect.kind === 'weakenAttackers' || effect.kind === 'neutralise' || effect.kind === 'cost less';
 
 /** What is wrong with a card as a Legendary Effect, or as a spell that is
@@ -1371,11 +1378,18 @@ export function siegeLegendaryIssue(card: { types: string[]; subTypes: string[];
   }
   const { effects } = siegeScriptOf(card);
   const trap = effects.some((e) => e.kind === 'neutralise');
-  const ok = effects.every((e) => isSiegeLegendaryEffect(e) || (trap && (e.kind === 'drainTomorrow' || e.kind === 'mana' || e.kind === 'wall')));
+  const rider = (e: SiegeEffect): boolean =>
+    e.kind === 'drainTomorrow' || e.kind === 'mana' || e.kind === 'wall' || e.kind === 'cost less';
+  const ok = effects.every((e) => isSiegeLegendaryEffect(e) || (trap && rider(e)));
   if (isSiegeLegendary(card)) {
     return effects.length > 0 && ok ? null : 'a Legendary Effect carries only lasting effects ("Your city gives N more mana each day.", "Each dusk your castle gains N defence.", "Your relics cost N less.", "Creatures you cast arrive with a +N/+N counter.", "Neutralise 2 noncreature.")';
   }
-  return ok && effects.length > 0 ? 'a spell whose effect lasts is a Legendary Effect' : null;
+  // a TRAP is its own duration (card-script.md 0.90): a plain spell may
+  // carry one, with its riders — only a lasting effect of the slot's own
+  // (a forge, a ramp, a blessing, …) forces the Legendary Effect on
+  return effects.some((e) => isSiegeLegendaryEffect(e) && e.kind !== 'neutralise' && !(trap && rider(e)))
+    ? 'a spell whose effect lasts is a Legendary Effect'
+    : null;
 }
 
 /** A PACT's reminder, as a card face prints it. */

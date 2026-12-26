@@ -396,8 +396,14 @@ export interface SiegeCounterspell {
   maxCost?: number;
   /** A LEGENDARY EFFECT's trap: it waits all week, no dusk takes it — until
    *  it springs or its caster arms another. An `Arrival:` trap waits one
-   *  day on its creature and takes no slot. */
+   *  day on its creature and takes no slot. A PLAIN spell's trap
+   *  (card-script.md 0.90) also waits all week, and stands on its own: no
+   *  slot, no replacement — several may wait at once. */
   lasting?: true;
+  /** Cast from a Legendary Effect: the caster's slot holds it, and arming
+   *  another legendary trigger or effect replaces it. A plain trap is not
+   *  marked — it stands beside everything. */
+  legendary?: true;
 }
 
 /** A creature a FLICKER took off the board before it arrived. It stands
@@ -1171,11 +1177,14 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
     case 'mana':
     case 'relic mana':
     case 'income':
-    case 'rebuildEachDusk':
     case 'hostBuff':
     case 'sacrificeCost':
     case 'sacrificeArtifact':
       return null;
+    case 'rebuildEachDusk':
+      // the wall that mends mends THE DEFENDED CASTLE — the attacker's is
+      // not under siege this week
+      return defending ? null : 'only the defended castle mends itself';
     case 'break':
       // the attacker's creature either way — freed of curses, or stripped of boons
       return null;
@@ -1616,11 +1625,20 @@ export function siegeUseRefusal(
 }
 
 /** A card whose CAST takes its caster's one Legendary slot: a Legendary
- *  Effect, or a LEGENDARY TRIGGER — a counterspell, a flicker (one waits
- *  at a time, in the open, and a new slot effect replaces it). The read
- *  models read it too: a trigger's cast is a public play. */
+ *  Effect — a forge, a ramp, a decree, a blessing. NOTHING else: a TRAP
+ *  is its own duration (card-script.md 0.90) — no trap card is a
+ *  Legendary Effect, a plain trap takes no slot and replaces nothing, and
+ *  several may wait at once. A trap's cast is still a public play
+ *  (`isSiegePublicPlay`). */
 export function takesTheSlot(card: SiegeCard): boolean {
-  return siegeScriptOf(card).effects.some((e) => e.kind === 'neutralise' || e.kind === 'flicker');
+  return isSiegeLegendary(card);
+}
+
+/** A card whose cast the opponent sees: a Legendary Effect's, and every
+ *  trigger — a trap waits ARMED AND SEEN all week whether or not its card
+ *  is a Legendary Effect, and a flicker waits in the open for a day. */
+export function isSiegePublicPlay(card: SiegeCard): boolean {
+  return isSiegeLegendary(card) || siegeScriptOf(card).effects.some((e) => e.kind === 'neutralise' || e.kind === 'flicker');
 }
 
 /**
@@ -2354,7 +2372,8 @@ export function resolveSiegeDay(
     // gains nothing — it does not dismiss one either.
     if (!keepTrigger) {
       for (const cs of state.counterspells) {
-        if (!cs.spent && cs.userId === actor && !cs.onBoard) {
+        // the slot holds one LEGENDARY thing — a plain trap stands beside it
+        if (!cs.spent && cs.userId === actor && !cs.onBoard && cs.legendary) {
           cs.spent = true;
           emit('lapsed', `${cs.name ?? 'the trigger'} is dismissed — the slot takes the new effect`, cs.cardId);
         }
@@ -2795,17 +2814,26 @@ export function resolveSiegeDay(
         return;
       case 'neutralise':
       case 'flicker': {
-        // a LEGENDARY TRIGGER — it waits, in the open, for the opponent's next card.
-        // An Arrival's is printed on its creature (the source is on the
-        // board); a spell's holds the caster's Legendary slot — arming one
-        // replaces a spell trigger of mine that still waited (a repeat's way
-        // in here re-arms: the slot already took the new arm)
+        // A TRIGGER waits in the open. An Arrival's is printed on its
+        // creature (the source is on the board, no slot). A TRAP is its own
+        // duration (card-script.md 0.90): it takes no slot, replaces
+        // nothing, and several may wait at once. A flicker replaces a
+        // waiting plain flicker — one at a time.
         const onBoard = source?.types.includes('Creature') ?? false;
+        const legendaryForm = !onBoard && (source?.subTypes?.includes(SIEGE_LEGENDARY) ?? false);
         if (!onBoard) {
+          const replaces = (old: SiegeCounterspell): boolean =>
+            legendaryForm
+              ? old.legendary === true
+              : effect.kind === 'flicker' && !old.legendary && old.trigger === 'flicker';
           for (const old of state.counterspells) {
-            if (!old.spent && old.userId === actor && !old.onBoard) {
+            if (!old.spent && old.userId === actor && !old.onBoard && replaces(old)) {
               old.spent = true;
-              emit('lapsed', `${old.name ?? 'the old trigger'} is replaced — one legendary trigger waits at a time`, old.cardId);
+              emit(
+                'lapsed',
+                `${old.name ?? 'the old trigger'} is replaced — ${legendaryForm ? 'one legendary trigger waits at a time' : 'one flicker waits at a time'}`,
+                old.cardId,
+              );
             }
           }
         }
@@ -2824,9 +2852,10 @@ export function resolveSiegeDay(
             ? { drain: true }
             : {}),
           maxCost: effect.kind === 'neutralise' ? effect.maxCost : undefined,
-          // the TRAP lasts — a Legendary Effect's line, in force until it
-          // springs; a flicker and an Arrival's trigger wait one day
+          // the TRAP lasts — in force until it springs; a flicker and an
+          // Arrival's trigger wait one day
           ...(onBoard ? { onBoard: true } : effect.kind === 'neutralise' ? { lasting: true } : {}),
+          ...(legendaryForm ? { legendary: true as const } : {}),
           spent: false,
         });
         emit(
@@ -3433,8 +3462,7 @@ export function resolveSiegeDay(
     };
     // a LEGENDARY EFFECT takes its caster's one slot — so does a LEGENDARY TRIGGER
     // (a counterspell, a flicker): the slot holds one thing
-    if (isSiegeLegendary(play.card) || takesTheSlot(play.card)) asLegendary(play.card, play.userId, push, resolve);
-    else resolve();
+    if (isSiegeLegendary(play.card) || takesTheSlot(play.card)) asLegendary(play.card, play.userId, push, resolve);    else resolve();
   }
 
   // dusk — every standing, unfrozen creature of the attacker's hits the
