@@ -1149,6 +1149,7 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
     case 'blast':
     case 'curse':
     case 'bind':
+    case 'dampen':
       return defending ? null : SIEGE_NO_HOST;
     case 'castleWard':
       return defending ? null : 'only the defended castle wards itself';
@@ -1463,6 +1464,72 @@ export function siegeSideOf(card: SiegeCard): SiegeSideRole {
   return mine(true) ? 'defender' : 'attacker';
 }
 
+/** A line's SIZE — the number the hybrid rule steps down: a bolt's
+ *  damage, a weakening's −X/−Y, a blast, the ward, the wall, a pump, a
+ *  counter, a host buff, a toll, a castle strike. A freeze's or a
+ *  destroy's cap reads as its size (a cap of 3 beats a cap of 2; no cap
+ *  — unbounded — beats every cap). Null: the line has no number at all. */
+export function siegeEffectMagnitude(effect: SiegeEffect): number | null {
+  switch (effect.kind) {
+    case 'damage':
+      return effect.amount;
+    case 'weaken':
+    case 'curse':
+    case 'aura':
+      return effect.attack + effect.defence;
+    case 'blast':
+    case 'castleWard':
+    case 'hostBuff':
+    case 'toll':
+      return effect.amount;
+    case 'wall':
+      return effect.defence;
+    case 'pump':
+    case 'counter':
+    case 'buff':
+    case 'grow':
+      return effect.attack + effect.defence;
+    case 'ram':
+      return effect.damage;
+    case 'freeze':
+      return effect.maxAttack ?? Number.POSITIVE_INFINITY;
+    case 'destroy':
+      return effect.maxAttack ?? effect.maxDefence ?? Number.POSITIVE_INFINITY;
+    default:
+      return null;
+  }
+}
+
+/**
+ * HYBRIDS ARE WEAK — the gate's rule (siege.md 16a): a card both roles
+ * use carries every NUMBERED line one step BELOW the pure-role cards of
+ * the same cost — 2 damage where the pure card deals 3, −1/−1 where they
+ * give −2/−2. Flexibility is the hybrid's worth; the numbers pay for it.
+ * A line with no pure-role peer at that cost is not compared (the cost
+ * itself is its discipline); a line with no number is not compared.
+ * `pure` is the kit's pure-role cards — the whole pool, every faction.
+ */
+export function siegeHybridIssue(card: SiegeCard, pure: SiegeCard[]): string | null {
+  if (siegeSideOf(card) !== 'hybrid') return null;
+  const peers = pure.filter((c) => c.cost === card.cost && siegeSideOf(c) !== 'hybrid');
+  for (const effect of siegeScriptOf(card).effects) {
+    const size = siegeEffectMagnitude(effect);
+    if (size == null) continue;
+    const peerSizes = peers.flatMap((c) =>
+      siegeScriptOf(c)
+        .effects.filter((e) => e.kind === effect.kind)
+        .map((e) => siegeEffectMagnitude(e)!)
+        .filter((n) => n < Number.POSITIVE_INFINITY),
+    );
+    // no pure peer carries this kind at this cost — nothing to step below
+    if (peerSizes.length === 0) continue;
+    if (size >= Math.max(...peerSizes)) {
+      return `a hybrid carries its ${effect.kind} one step below the pure-role card of the same cost — the flexibility is the worth, the numbers pay for it`;
+    }
+  }
+  return null;
+}
+
 /** What a spell that targets a creature holding `keywords` costs on top
  *  of its print — RANGED: a spell that targets me costs 1 more. */
 export function siegeTargetSurcharge(keywords: readonly SiegeKeyword[] | undefined): number {
@@ -1745,7 +1812,7 @@ export function resolveSiegeDay(
    *  under PEACE nothing a CREATURE deals counts (`by` — without one it is a
    *  spell's strike, the defender's own price among them: that still does). */
   const hitCastle = (amount: number, atDusk: boolean, by?: Live): number => {
-    const who = by ? { ...by.base, gained: ownGrants.get(by.base.cardId) } : undefined;
+    const who = by ? { ...by.base, keywords: dampened.has(by.base.cardId) ? [] : by.base.keywords, gained: dampened.has(by.base.cardId) ? [] : ownGrants.get(by.base.cardId) } : undefined;
     const through = !!who && siegeUnpreventable(who);
     let dealt = !through && (calm() || (who && siegePeaceHolds(peace, who)) || (warded() && !atDusk)) ? 0 : amount;
     // the ward draws first — the day's pool, whatever the source of the hit
@@ -1816,7 +1883,13 @@ export function resolveSiegeDay(
   const hostGrants = new Map<string, { keyword: SiegeKeyword; subTypes: string[] | null }[]>();
   const ownGrants = new Map<string, SiegeKeyword[]>();
 
+  /** DAMPENED today — their keywords are gone until dusk: the reads that
+   *  ask what a creature holds (targeting, the dusk plan, a kill's deadly)
+   *  all consult this. */
+  const dampened = new Set<string>();
+
   const keywordsNow = (c: Live): Set<SiegeKeyword> => {
+    if (dampened.has(c.base.cardId)) return new Set();
     const out = new Set(c.base.keywords);
     for (const g of hostGrants.get(c.base.userId) ?? []) if (matchesSubTypes(c.base, g.subTypes)) out.add(g.keyword);
     for (const k of ownGrants.get(c.base.cardId) ?? []) out.add(k);
@@ -2314,6 +2387,14 @@ export function resolveSiegeDay(
         touch(target, 'frozen');
         emit('frozen', `${nameOf(target)} is frozen — it does not attack today`, target.base.cardId);
         return;
+      case 'dampen':
+        // NO KEYWORDS today — the reads that ask what it holds (targeting,
+        // the dusk plan, a kill's deadly) consult `dampened`
+        if (!target || target.dead) return;
+        dampened.add(target.base.cardId);
+        touch(target, 'weakened');
+        emit('wounded', `${nameOf(target)} has no keywords today`, target.base.cardId);
+        return;
       case 'pump':
         if (!target || target.dead) return;
         target.attack += effect.attack;
@@ -2685,8 +2766,8 @@ export function resolveSiegeDay(
             : {}),
           maxCost: effect.kind === 'neutralise' ? effect.maxCost : undefined,
           // the TRAP lasts — a Legendary Effect's line, in force until it
-          // springs; an Arrival's waits one day on its creature, no slot
-          ...(onBoard ? { onBoard: true } : { lasting: true }),
+          // springs; a flicker and an Arrival's trigger wait one day
+          ...(onBoard ? { onBoard: true } : effect.kind === 'neutralise' ? { lasting: true } : {}),
           spent: false,
         });
         emit(
@@ -2736,7 +2817,7 @@ export function resolveSiegeDay(
         const plan = siegeDuskPlan(
           bonuses,
           input.day,
-          host.map((c) => ({ cardId: c.base.cardId, attack: c.attack, day: c.base.day, keywords: c.base.keywords, gained: ownGrants.get(c.base.cardId), subTypes: c.base.subTypes, frozen: c.frozen, bound: c.base.bound, rested: rested(c) })),
+          host.map((c) => ({ cardId: c.base.cardId, attack: c.attack, day: c.base.day, keywords: dampened.has(c.base.cardId) ? [] : c.base.keywords, gained: dampened.has(c.base.cardId) ? [] : ownGrants.get(c.base.cardId), subTypes: c.base.subTypes, frozen: c.frozen, bound: c.base.bound, rested: rested(c) })),
           { peace },
         );
         for (const hit of plan) {
@@ -2793,7 +2874,7 @@ export function resolveSiegeDay(
         const hit = siegeDuskPlan(
           bonuses,
           input.day,
-          host.map((c) => ({ cardId: c.base.cardId, attack: c.attack, day: c.base.day, keywords: c.base.keywords, gained: ownGrants.get(c.base.cardId), subTypes: c.base.subTypes, frozen: c.frozen, bound: c.base.bound, rested: rested(c) })),
+          host.map((c) => ({ cardId: c.base.cardId, attack: c.attack, day: c.base.day, keywords: dampened.has(c.base.cardId) ? [] : c.base.keywords, gained: dampened.has(c.base.cardId) ? [] : ownGrants.get(c.base.cardId), subTypes: c.base.subTypes, frozen: c.frozen, bound: c.base.bound, rested: rested(c) })),
           { peace },
         ).find((h) => h.cardId === target.base.cardId);
         const dealt = hit && hit.deals > 0 ? hitCastle(Math.max(0, hit.deals - siltOn(defenderUserId)), false, target) : 0;
@@ -3322,7 +3403,7 @@ export function resolveSiegeDay(
     const plan = siegeDuskPlan(
       bonuses,
       input.day,
-      host.map((c) => ({ cardId: c.base.cardId, attack: c.attack, printed: c.base.attack, day: c.base.day, keywords: c.base.keywords, gained: ownGrants.get(c.base.cardId), subTypes: c.base.subTypes, frozen: c.frozen, bound: c.base.bound, rested: rested(c) })),
+      host.map((c) => ({ cardId: c.base.cardId, attack: c.attack, printed: c.base.attack, day: c.base.day, keywords: dampened.has(c.base.cardId) ? [] : c.base.keywords, gained: dampened.has(c.base.cardId) ? [] : ownGrants.get(c.base.cardId), subTypes: c.base.subTypes, frozen: c.frozen, bound: c.base.bound, rested: rested(c) })),
       { peace },
     );
     /** The cards that did `did` to `c` today — " by Throwing Mud". */
@@ -3362,7 +3443,7 @@ export function resolveSiegeDay(
         continue;
       }
       hitCastle(deals, true, c);
-      duskEvent('breakthrough', hit.cardId, attackerUserId, `${siegeDualAttacks({ ...c.base, gained: ownGrants.get(c.base.cardId) }, input.day) ? 'dual attack — ' : ''}${deals} hits the castle`);
+      duskEvent('breakthrough', hit.cardId, attackerUserId, `${siegeDualAttacks({ ...c.base, gained: dampened.has(c.base.cardId) ? [] : ownGrants.get(c.base.cardId) }, input.day) ? 'dual attack — ' : ''}${deals} hits the castle`);
       // PLUNDER — the sack feeds the war band: a hit that lands fattens
       // its maker for good
       if (c.base.keywords.includes('plunder')) {
@@ -3478,6 +3559,15 @@ export function siegeAnswersFor(
   const deadly = threat.keywords.includes('deadly');
   const wanted = lastDay || deadly ? 'freeze' : 'kill';
   const price = (card: SiegeCard): number => card.cost + siegeTargetSurcharge(threat.keywords);
+  // DAMPEN — the threat a kill cannot touch (indestructible) or may not
+  // touch (deadly): strip it first, then the kill lands. The kill is read
+  // against the threat STRIPPED — its refusal is exactly what the dampen
+  // removes.
+  const helpless = threat.keywords.includes('indestructible') || deadly;
+  const bare: SiegeCreature = { ...threat, keywords: [] };
+  const killer = hand.find((c) => siegeStops(c, helpless ? bare : threat, sharpen, board) === 'kill');
+  const stripper = helpless ? killer && hand.find((c) => siegeScriptOf(c).effects.some((e) => e.kind === 'dampen')) : undefined;
+  if (stripper && killer) return [stripper, killer];
   return hand
     .map((card) => ({ card, how: siegeStops(card, threat, sharpen, board) }))
     .filter((a) => a.how != null && !(a.how === 'kill' && deadly && lastDay))

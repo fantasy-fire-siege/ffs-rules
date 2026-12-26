@@ -45,9 +45,9 @@
  * creature is answered (`SIEGE_KEYWORD_RULES`).
  *
  * The ANSWERS — the defender's evergreen, a named verb a spell prints whose
- * rule is known (`SIEGE_ANSWER_RULES`): bolt, destroy, edict, freeze, bounce,
- * weaken, rout, curse, bind, peace, ward, wall, wipe, blast — and the ones
- * BOTH roles share: neutralise, flicker, break.
+ * rule is known (`SIEGE_ANSWER_RULES`): bolt, destroy, edict, freeze, dampen,
+ * bounce, weaken, rout, curse, bind, peace, ward, wall, wipe, blast — and the
+ * ones BOTH roles share: neutralise, flicker, break.
  *
  * Effects — the whole list:
  *
@@ -225,6 +225,7 @@ export type SiegeAnswer =
   | 'destroy'
   | 'edict'
   | 'freeze'
+  | 'dampen'
   | 'bounce'
   | 'weaken'
   | 'rout'
@@ -274,6 +275,11 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     side: 'defender',
     answeredBy: 'flying',
     book: 'It does not attack this turn. Flying answers it.',
+  },
+  dampen: {
+    rule: 'It has no keywords today — indestructible can be killed, a flyer frozen, deadly fires no more.',
+    side: 'defender',
+    answeredBy: 'ranged, sanctuary and a bodyguard (it targets); today only',
   },
   bounce: {
     rule: 'It goes back to its owner’s hand — its counters are lost, a token is gone for good.',
@@ -365,6 +371,8 @@ export const siegeAnswerOf = (effect: SiegeEffect): SiegeAnswer | null => {
       return 'destroy';
     case 'freeze':
       return 'freeze';
+    case 'dampen':
+      return 'dampen';
     case 'bounce':
       return 'bounce';
     case 'aura':
@@ -438,6 +446,11 @@ export type SiegeEffect =
   | { kind: 'destroy'; maxAttack?: number; maxDefence?: number; countered?: true; ifOppRelic?: true }
   /** An enemy creature does not attack today — optionally only a small one. */
   | { kind: 'freeze'; maxAttack?: number }
+  /** DAMPEN — an enemy creature has NO KEYWORDS today: the indestructible
+   *  can be killed, a flyer frozen, deadly fires no more, a swarm counts
+   *  no host. Targeted, today only, and it does nothing by itself —
+   *  a kill or a freeze follows it. */
+  | { kind: 'dampen' }
   /** One of my creatures grows for the day. `it` — an `It …` line: it aims
    *  at the creature the line before it picked. */
   | { kind: 'pump'; attack: number; defence: number; it?: true }
@@ -708,6 +721,7 @@ export function siegeEffectTarget(effect: SiegeEffect): SiegeTarget {
     case 'weaken':
     case 'destroy':
     case 'freeze':
+    case 'dampen':
     case 'bounce':
     case 'curse':
     case 'bind':
@@ -753,6 +767,7 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Destroy target creature with a +1/+1 counter.', target: 'foe', note: 'a kill for a creature that has GROWN (any +X/+Y counter) — dead against a host without counters, so cheap for a kill: 2 mana, 3 with an untargeted second line' },
   { text: 'Freeze target creature.', target: 'foe', note: 'it does not attack today — cheap, and as good as a kill on Sunday; not on a flyer' },
   { text: 'Freeze target creature with attack 2 or less.', target: 'foe', note: 'reads printed stats' },
+  { text: 'Target creature has no keywords today.', target: 'foe', note: 'defender only — DAMPEN: the answer to every printed keyword — the indestructible can be killed, a flyer frozen, deadly fires no more. Targeted, today only, and it does nothing ALONE: a kill or a freeze follows it ("It …"), so it is a line at cost 1 behind one, or a cost 3–4 spell with the follow-up' },
   { text: 'Target creature gets +2/+2 today.', target: 'own', note: 'until dusk' },
   { text: 'Put a +1/+1 counter on target creature.', target: 'own', note: 'permanent' },
   { text: 'Target creature gains flying today.', target: 'own', note: 'flying, ranged, deadly or overrun — every other keyword is printed only' },
@@ -887,6 +902,7 @@ function parseEffect(t: string): SiegeEffect | null {
   }
   m = t.match(/^freeze target creature(?: with attack (\d+) or less)?$/);
   if (m) return m[1] ? { kind: 'freeze', maxAttack: Number(m[1]) } : { kind: 'freeze' };
+  if (t === 'target creature has no keywords today') return { kind: 'dampen' };
   m = t.match(/^target creature gets \+(\d+)\/\+(\d+) today$/);
   if (m) return { kind: 'pump', attack: Number(m[1]), defence: Number(m[2]) };
   m = t.match(/^put a \+(\d+)\/\+(\d+) counter on target creature$/);
@@ -1069,6 +1085,8 @@ export function siegeEffectSummary(effect: SiegeEffect): string {
           : 'destroy a creature';
     case 'freeze':
       return effect.maxAttack != null ? `freeze a creature with attack ${effect.maxAttack} or less` : 'freeze a creature';
+    case 'dampen':
+      return 'a creature has no keywords today';
     case 'pump':
       return `a creature gets +${effect.attack}/+${effect.defence} today`;
     case 'counter':
@@ -1248,23 +1266,27 @@ export function isSiegeLegendary(card: { types: string[]; subTypes: string[] }):
 }
 
 /** The lasting effects a Legendary Effect may carry: the ramp, the forge
- *  (cheaper relics), the blessing (counters on what I cast) and the wall
- *  that mends (card-script.md 0.64 — the Decrees). */
+ *  (cheaper relics), the blessing (counters on what I cast), the wall
+ *  that mends (card-script.md 0.64 — the Decrees) — and the TRAP
+ *  (card-script.md 0.81), beside which a DRAIN rider and a one-line mana
+ *  burst are allowed. */
 export const isSiegeLegendaryEffect = (effect: SiegeEffect): boolean => effect.kind === 'income' || effect.kind === 'forge' || effect.kind === 'blessing' || effect.kind === 'rebuildEachDusk' || effect.kind === 'hostBuff' || effect.kind === 'weakenAttackers' || effect.kind === 'neutralise';
 
 /** What is wrong with a card as a Legendary Effect, or as a spell that is
  *  none: a lasting ramp on a spell IS a Legendary Effect, and a Legendary
- *  Effect carries nothing else. Null — fine. */
+ *  Effect carries nothing else — but for a DRAIN rider or a mana burst
+ *  beside its TRAP. Null — fine. */
 export function siegeLegendaryIssue(card: { types: string[]; subTypes: string[]; ruleText: string }): string | null {
   if (card.types.includes('Creature') || card.types.includes('City') || card.types.includes('Relic')) {
     return card.subTypes.includes(SIEGE_LEGENDARY) ? 'only a spell is a Legendary Effect' : null;
   }
   const { effects } = siegeScriptOf(card);
-  const lasting = effects.filter(isSiegeLegendaryEffect);
+  const trap = effects.some((e) => e.kind === 'neutralise');
+  const ok = effects.every((e) => isSiegeLegendaryEffect(e) || (trap && (e.kind === 'drainTomorrow' || e.kind === 'mana' || e.kind === 'wall')));
   if (isSiegeLegendary(card)) {
-    return effects.length > 0 && lasting.length === effects.length ? null : 'a Legendary Effect carries only lasting effects ("Your city gives N more mana each day.", "Each dusk your castle gains N defence.", "Your relics cost N less.", "Creatures you cast arrive with a +N/+N counter.", "Neutralise 2 noncreature.")';
+    return effects.length > 0 && ok ? null : 'a Legendary Effect carries only lasting effects ("Your city gives N more mana each day.", "Each dusk your castle gains N defence.", "Your relics cost N less.", "Creatures you cast arrive with a +N/+N counter.", "Neutralise 2 noncreature.")';
   }
-  return lasting.length > 0 ? 'a spell whose effect lasts is a Legendary Effect' : null;
+  return ok && effects.length > 0 ? 'a spell whose effect lasts is a Legendary Effect' : null;
 }
 
 /** A PACT's reminder, as a card face prints it. */
