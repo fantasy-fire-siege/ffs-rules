@@ -278,8 +278,11 @@ export type SiegeAnswer =
   | 'break';
 
 export interface SiegeAnswerRule {
-  /** The one-line rule, as a card face and the popover print it. */
-  rule: string;
+  /** The ruling the LINE ITSELF does not say — what a card face prints
+   *  after its dash, only when it is not obvious ("Flying answers it.").
+   *  A line that says everything (a destroy, a bolt) carries none: not
+   *  every line needs an explanation. */
+  rule?: string;
   /** The suite: the defender's answer, or one BOTH roles share. */
   side: 'defender' | 'hybrid';
   /** How the attacker plays around it — empty when nothing shields a
@@ -290,119 +293,115 @@ export interface SiegeAnswerRule {
   book?: string;
 }
 
-/** Every answer with its one-line rule — the defender's reminder text. */
+/** Every answer with its ruling — the defender's keywords. The `rule`
+ *  prints on a face only where the ruling is not obvious; the `book` is
+ *  the full reference and always exists. */
 export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
   bolt: {
-    rule: 'A wound heals at dusk; it dies at 0 defence. The big ones walk through it.',
     side: 'hybrid',
     answeredBy: 'a big body walks through; indestructible ignores it; deadly fires back',
     book: 'a wound heals at the end of the turn; at 0 defence it dies. The big ones walk through it.',
   },
   destroy: {
-    rule: 'It dies outright, counters and all.',
     side: 'defender',
     answeredBy: 'indestructible; a shield takes the blow; deadly fires back',
+    book: 'it dies outright, counters and all.',
   },
   edict: {
-    rule: 'No target — the attacker’s weakest creature simply dies.',
     side: 'defender',
     answeredBy: 'no target, so ranged, sanctuary and a bodyguard do not help; a token can take the fall',
     book: 'no target — the weakest enemy creature simply dies.',
   },
   freeze: {
-    rule: 'It does not attack today. Flying answers it.',
+    rule: 'Flying answers it.',
     side: 'defender',
     answeredBy: 'flying',
-    book: 'It does not attack this turn. Flying answers it.',
+    book: 'it does not attack this turn. Flying answers it.',
   },
   dampen: {
-    rule: 'It has no keywords today — indestructible can be killed, a flyer frozen, deadly fires no more.',
+    rule: 'Indestructible can be killed, a flyer frozen, deadly fires no more.',
     side: 'defender',
     answeredBy: 'ranged, sanctuary and a bodyguard (it targets); today only',
     book: 'it has no keywords this turn — indestructible can be killed, a flyer frozen, deadly fires no more.',
   },
   bounce: {
-    rule: 'It goes back to its owner’s hand — its counters are lost, a token is gone for good.',
+    rule: 'Counters are lost; a token is gone for good.',
     side: 'defender',
     answeredBy: 'ranged, sanctuary and a bodyguard (it targets)',
+    book: 'its counters are lost; a token is gone for good.',
   },
   weaken: {
-    rule: 'Smaller until dusk — dead at 0 defence.',
     side: 'defender',
     answeredBy: 'overrun keeps its attack',
-    book: 'Smaller until the turn ends — dead at 0 defence.',
+    book: 'smaller until the turn ends — dead at 0 defence.',
   },
   rout: {
-    rule: 'Every attacker is smaller until dusk.',
     side: 'defender',
     answeredBy: 'overrun keeps its attack',
-    book: 'Every attacker is smaller until the turn ends.',
+    book: 'every attacker is smaller until the turn ends.',
   },
   curse: {
-    rule: 'Smaller for good, while the enchantment stays.',
+    rule: 'For good, while the enchantment stays.',
     side: 'defender',
     answeredBy: 'overrun keeps its attack; break strips the card',
   },
   bind: {
-    rule: 'It cannot attack, while the enchantment stays.',
+    rule: 'While the enchantment stays.',
     side: 'defender',
     answeredBy: 'flying (a flyer refuses it); break strips the card',
   },
   peace: {
-    rule: 'No creature deals damage to the castle today.',
     side: 'defender',
     answeredBy: 'focussed strike goes through it',
-    book: 'No creature deals damage to your wall this turn.',
+    book: 'no creature deals damage to your wall this turn.',
   },
   palisade: {
-    rule: 'Creatures with attack N or less deal no damage today — a pump gets a small one through.',
+    rule: 'A pump gets a small one through.',
     side: 'defender',
     answeredBy: 'focussed strike and infiltrate go through it; a bigger body walks through',
-    book: 'Creatures with attack N or less deal no damage this turn — a pump gets a small one through.',
+    book: 'creatures with attack N or less deal no damage this turn — a pump gets a small one through.',
   },
   ward: {
-    rule: 'The first N damage the castle takes today is prevented.',
+    rule: 'The first N damage is prevented — from dusk swings and spells alike.',
     side: 'defender',
     answeredBy: 'focussed strike goes through it',
-    book: 'The first N damage your wall takes this turn is prevented.',
+    book: 'the first N damage your wall takes this turn is prevented.',
   },
   rampart: {
-    rule: 'The castle takes at most N damage today — one huge hitter is blunted to it.',
+    rule: 'Creature hits counted together — one huge hitter is blunted to it.',
     side: 'defender',
     answeredBy: 'focussed strike goes through it, uncapped; a spell’s strike is no creature attacking',
-    book: 'Your wall takes at most N damage this turn.',
+    book: 'your wall takes at most N damage this turn.',
   },
   wall: {
-    rule: 'The wall rises, for good.',
+    rule: 'For good.',
     side: 'defender',
-    book: 'Your wall rises, for good.',
+    book: 'your wall rises, for good.',
   },
   wipe: {
-    rule: 'Every creature that stood there the day before dies.',
     side: 'defender',
     answeredBy: 'indestructible survives it; today’s arrivals are safe',
-    book: 'Every creature that stood there last turn dies.',
+    book: 'every creature that stood there last turn dies.',
   },
   blast: {
-    rule: 'N damage to every creature that stood there the day before.',
     side: 'defender',
     answeredBy: 'indestructible ignores it; the big ones live',
-    book: 'N damage to every creature that stood there last turn.',
+    book: 'n damage to every creature that stood there last turn.',
   },
   neutralise: {
-    rule: 'It stays in play, armed and seen: the next cast of the named kind with cost X or less is paid, spent and does nothing.',
+    rule: 'It stays in play, armed and seen, until it springs.',
     side: 'hybrid',
     answeredBy: 'an unstoppable cast passes, and the trap keeps waiting; a dearer cast too',
     book: 'it stays in play, armed and seen, all week: the first cast of that kind with cost X or less is paid, spent and does nothing.',
   },
   flicker: {
-    rule: 'It waits: the next creature they cast is taken out and stands up at the next dawn.',
+    rule: 'It stands up at the next dawn.',
     side: 'defender',
-    book: 'It waits: the next creature they cast is taken out and stands up next turn.',
+    book: 'it waits: the next creature they cast is taken out and stands up next turn.',
   },
   break: {
-    rule: 'Every enchantment the opponent put on a creature is destroyed.',
     side: 'hybrid',
+    book: 'every enchantment the opponent put on a creature is destroyed.',
   },
 };
 
@@ -476,7 +475,7 @@ export const siegeAnswerReminder = (line: string): string => {
   if (effect?.kind === 'neutralise') return siegeNeutraliseRule(effect);
   if (effect?.kind === 'castleCap') return siegeRampartRule(effect);
   const answer = effect && siegeAnswerOf(effect);
-  if (answer) return SIEGE_ANSWER_RULES[answer].rule;
+  if (answer) return SIEGE_ANSWER_RULES[answer].rule ?? '';
   const enchanted = t.match(/^(?:enchanted creature|bearer) (.+)$/);
   const lasting = enchanted ? parseLasting(enchanted[1]!) : null;
   const lastingAnswer = lasting && siegeAnswerOf(lasting);
