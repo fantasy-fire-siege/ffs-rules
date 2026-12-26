@@ -81,6 +81,7 @@
  *   Return target creature to its owner's hand.       (enemy — a bounce)
  *   Creatures deal no damage to your castle today.    (defender — peace)
  *   Non-Merfolk creatures deal no damage to your castle today. (… for all but one tribe)
+ *   Creatures with attack 2 or less deal no damage…  (defender — the palisade)
  *   Destroy all creatures.                            (defender — the wipe)
  *   Destroy all <Faction> creatures.                  (defender — a hate spell)
  *   Deal 3 damage to every creature.                  (defender — the blast)
@@ -232,6 +233,7 @@ export type SiegeAnswer =
   | 'curse'
   | 'bind'
   | 'peace'
+  | 'palisade'
   | 'ward'
   | 'wall'
   | 'wipe'
@@ -314,6 +316,12 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
     answeredBy: 'focussed strike goes through it',
     book: 'No creature deals damage to your wall this turn.',
   },
+  palisade: {
+    rule: 'Creatures with attack N or less deal no damage today — a pump gets a small one through.',
+    side: 'defender',
+    answeredBy: 'focussed strike and infiltrate go through it; a bigger body walks through',
+    book: 'Creatures with attack N or less deal no damage this turn — a pump gets a small one through.',
+  },
   ward: {
     rule: 'The first N damage the castle takes today is prevented.',
     side: 'defender',
@@ -383,6 +391,8 @@ export const siegeAnswerOf = (effect: SiegeEffect): SiegeAnswer | null => {
       return 'bind';
     case 'peace':
       return 'peace';
+    case 'palisade':
+      return 'palisade';
     case 'castleWard':
       return 'ward';
     case 'wall':
@@ -491,6 +501,11 @@ export type SiegeEffect =
   /** PEACE — creatures deal no damage to the defended castle for the rest
    *  of the day — but those of the tribe `except` names. */
   | { kind: 'peace'; except?: string }
+  /** THE PALISADE — creatures whose attack TODAY is maxAttack or less deal
+   *  no damage to the defended castle today: a pump gets a small one
+   *  through, a focussed strike and infiltrate go through, a big body
+   *  walks through. */
+  | { kind: 'palisade'; maxAttack: number }
   /** THE WIPE — every creature that stood there the day before dies; no
    *  target, so only indestructible and a shield help. With a `faction` (a HATE
    *  spell) only that faction's. */
@@ -789,6 +804,7 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Return target creature to its owner\'s hand.', target: 'foe', note: 'a bounce — counters and buffs are lost, a token is gone for good; the attacker may cast it again (and pay again). It answers a flyer and an indestructible creature' },
   { text: 'Creatures deal no damage to your castle today.', target: 'none', note: 'defender only — PEACE: from the cast to dusk, whatever stands or arrives. One day bought, and the strongest answer per mana: cost 2 at the very least, 3 as a rule; at most two cards a faction, because they add up over the week' },
   { text: 'Non-Merfolk creatures deal no damage to your castle today.', target: 'none', note: 'defender only — PEACE with a hole: one tribe still hits. A little cheaper than the whole Peace' },
+  { text: 'Creatures with attack 2 or less deal no damage to your castle today.', target: 'none', note: 'defender only — the PALISADE: a conditional peace vs wide, small hosts at 2 mana (3 for 3). Reads the attack AT DUSK — a pump gets a small creature through; a focussed strike and infiltrate go through; a big body walks through' },
   { text: 'Put a token copy of target creature onto your board.', target: 'own', note: 'attacker only — a COPY: the body as it stands (counters yes; attached cards and one-day effects no), its keywords, Fallen and Breach lines. It does not repeat the Arrival and has no ability. Worth as much as the best creature beside it: cost 3 or more' },
   { text: 'Destroy all creatures.', target: 'none', note: 'defender only — the WIPE: every creature that stood there the day before. No target, so ranged, sanctuary and a bodyguard do not help; an indestructible one survives, a shield is spent instead. Today\'s arrivals survive. Cost 4, or 5 with a second line — never 6, no city pays it' },
   { text: 'Destroy all Gaian creatures.', target: 'none', note: 'defender only — a HATE spell: the wipe for ONE faction (a token has its maker\'s; a relic\'s token has none). Dead against four factions of five, a whole army gone against the fifth: a sideboard card, and dear — cost 6, which wants ramp' },
@@ -949,6 +965,8 @@ function parseEffect(t: string): SiegeEffect | null {
   if (t === 'creatures deal no damage to your castle today') return { kind: 'peace' };
   m = t.match(/^non-([a-z]+) creatures deal no damage to your castle today$/);
   if (m) return { kind: 'peace', except: m[1]!.replace(/^./, (ch) => ch.toUpperCase()) };
+  m = t.match(/^creatures with attack (\d+) or less deal no damage to your castle today$/);
+  if (m) return { kind: 'palisade', maxAttack: Number(m[1]) };
   if (t === 'destroy all creatures') return { kind: 'wipe' };
   // a HATE spell — the wipe that reads the creature's faction
   m = t.match(new RegExp(`^destroy all (${Object.keys(FACTION_NAMES).join('|')}) creatures$`));
@@ -1131,6 +1149,8 @@ export function siegeEffectSummary(effect: SiegeEffect): string {
       return 'return a creature to its owner’s hand';
     case 'peace':
       return `peace — ${effect.except ? `non-${effect.except} ` : ''}creatures deal no damage to the castle today`;
+    case 'palisade':
+      return `the palisade — creatures with attack ${effect.maxAttack} or less deal no damage today`;
     case 'wipe':
       return `every ${effect.faction ? `${SIEGE_FACTION_LABEL[effect.faction] ?? effect.faction} ` : ''}creature that stood there yesterday dies`;
     case 'blast':

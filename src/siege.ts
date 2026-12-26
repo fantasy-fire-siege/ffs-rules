@@ -1156,6 +1156,7 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
     case 'wall':
     case 'aura':
     case 'peace':
+    case 'palisade':
       return defending ? null : 'only the defended castle has a wall';
     case 'weakenAttackers':
       return defending ? null : 'only the defended castle weakens its attackers';
@@ -1698,6 +1699,10 @@ export function resolveSiegeDay(
   const returned: string[] = [];
   /** PEACE — from the cast on, no creature damages the castle today. */
   let peace: SiegePeace | null = null;
+  // the defenders' PALISADE — creatures with attack at or under this deal
+  // no damage today (a pump gets a small one through; focussed strike and
+  // infiltrate go through)
+  let palisade: number | null = null;
   // the defenders' WARD — the castle's pool for the day: the first N damage it
   // would take is prevented (a focussed strike goes through it). Two wards
   // cast add; the pool is spent by whatever lands, dusk swings and spells alike.
@@ -1814,7 +1819,14 @@ export function resolveSiegeDay(
   const hitCastle = (amount: number, atDusk: boolean, by?: Live): number => {
     const who = by ? { ...by.base, keywords: dampened.has(by.base.cardId) ? [] : by.base.keywords, gained: dampened.has(by.base.cardId) ? [] : ownGrants.get(by.base.cardId) } : undefined;
     const through = !!who && siegeUnpreventable(who);
-    let dealt = !through && (calm() || (who && siegePeaceHolds(peace, who)) || (warded() && !atDusk)) ? 0 : amount;
+    // the PALISADE — a creature whose CURRENT attack is at or under the
+    // day's threshold finds no way in (infiltrate walks through it; a
+    // focussed strike cannot be prevented)
+    const small = !!who && palisade != null && !who.keywords?.includes('infiltrate') && by!.attack <= palisade;
+    const held = !through && (calm() || (who && siegePeaceHolds(peace, who)) || (warded() && !atDusk) || small);
+    let dealt = held ? 0 : amount;
+    // a palisaded swing is the defender's credit — the plan cannot see it
+    if (small && held) stopped += Math.max(0, amount);
     // the ward draws first — the day's pool, whatever the source of the hit
     if (!through && dealt > 0 && ward > 0) {
       const prevented = Math.min(ward, dealt);
@@ -1833,7 +1845,11 @@ export function resolveSiegeDay(
   /** Why a hit on the castle did nothing. */
   /** TOLLS laid on a side's spells today (user id → mana more). */
   const toll: Record<string, number> = {};
-  const cover = (by?: Live): string => (by && siegePeaceHolds(peace, by.base) ? 'peace holds today' : calm() ? 'the city is calm on Wednesday' : 'the city is warded');
+  const cover = (by?: Live): string => {
+    if (by && siegePeaceHolds(peace, by.base)) return 'peace holds today';
+    if (by && palisade != null && by.attack <= palisade) return 'the palisade holds today';
+    return calm() ? 'the city is calm on Wednesday' : 'the city is warded';
+  };
   /** What each side has cast today — the city's discount and tax are for
    *  the FIRST spell / creature of the day. */
   const castToday = new Map<string, { spells: number; creatures: number }>([
@@ -2617,6 +2633,11 @@ export function resolveSiegeDay(
       case 'peace':
         // two on one day: only a tribe BOTH leave out still hits
         peace = { except: effect.except && (!peace || peace.except.includes(effect.except)) ? [effect.except] : [] };
+        overHost(actor, tokenKey[0], siegeEffectSummary(effect));
+        emit('walled', siegeEffectSummary(effect));
+        return;
+      case 'palisade':
+        palisade = effect.maxAttack;
         overHost(actor, tokenKey[0], siegeEffectSummary(effect));
         emit('walled', siegeEffectSummary(effect));
         return;
