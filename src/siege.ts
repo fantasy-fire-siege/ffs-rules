@@ -1138,6 +1138,10 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
     case 'attach keyword':
     case 'hostBuff':
       return defending ? SIEGE_NO_HOST : null;
+    case 'cost less':
+      // a tribe's casts cost less — the caster's creatures; MOCK: the pay
+      // step does not read it yet (card-script.md 0.86)
+      return defending ? SIEGE_NO_HOST : null;
     case 'damage':
       return defending || effect.any || effect.mine ? null : SIEGE_NO_HOST;
     case 'weaken':
@@ -1483,6 +1487,7 @@ export function siegeEffectMagnitude(effect: SiegeEffect): number | null {
     case 'blast':
     case 'castleWard':
     case 'castleCap':
+    case 'cost less':
     case 'hostBuff':
     case 'toll':
       return effect.amount;
@@ -2433,12 +2438,17 @@ export function resolveSiegeDay(
         touch(target, 'strengthened');
         emit('strengthened', `+${effect.attack}/+${effect.defence} — ${nameOf(target)} is ${target.attack}/${target.defence} today`, target.base.cardId);
         return;
-      case 'counter':
+      case 'counter': {
         if (!target || target.dead) return;
-        // +X/+Y COUNTERS — permanent: the printed stats themselves grow
-        addCounter(target, effect.attack, effect.defence);
-        emit('strengthened', `+${effect.attack}/+${effect.defence} counters — ${nameOf(target)} is now ${target.attack}/${target.defence}`, target.base.cardId);
+        // +X/+Y COUNTERS — permanent: the printed stats themselves grow.
+        // A line may land MORE THAN ONE ("Put two +1/+1 counters …") —
+        // separate counters, each its own.
+        const times = effect.count ?? 1;
+        for (let i = 0; i < times; i++) addCounter(target, effect.attack, effect.defence);
+        const label = effect.count && effect.count > 1 ? `${effect.count}× +${effect.attack}/+${effect.defence} counters` : `+${effect.attack}/+${effect.defence} counters`;
+        emit('strengthened', `${label} — ${nameOf(target)} is now ${target.attack}/${target.defence}`, target.base.cardId);
         return;
+      }
       case 'grant': {
         if (!target || target.dead) return;
         const list = ownGrants.get(target.base.cardId) ?? [];
@@ -2547,6 +2557,13 @@ export function resolveSiegeDay(
             ? { userId: actor, cardId: legendary.id, name: legendary.name, day: input.day, amount: effect.amount, what: 'forge', via: 'legendary' }
             : { userId: actor, cardId: tokenKey[0], day: input.day, amount: effect.amount, what: 'forge', via: inForceVia(tokenKey[1]) },
         );
+        emit('strengthened', siegeEffectSummary(effect));
+        return;
+      case 'cost less':
+        // MOCK (card-script.md 0.86) — the tribe cost cut is in the
+        // vocabulary and holds the Legendary slot, but the PAY STEP does
+        // not read it yet: `siegePay` learns the discount in the next
+        // pass (the subTypes + amount ride on the effect until then).
         emit('strengthened', siegeEffectSummary(effect));
         return;
       case 'blessing':
