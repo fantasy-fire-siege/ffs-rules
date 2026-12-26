@@ -241,9 +241,9 @@ export function isSiegeDraftable(card: SiegeCard): boolean {
 
 // ── keywords ──────────────────────────────────────────────────────────────────
 
-/** A creature's printed keywords. */
+/** A card's printed keywords — a creature's, or a spell's UNSTOPPABLE
+ *  (the one keyword of both suites). */
 export function keywordsOf(card: SiegeCard): SiegeKeyword[] {
-  if (!card.types.includes('Creature')) return [];
   return [...siegeScriptOf(card).keywords];
 }
 
@@ -2870,11 +2870,15 @@ export function resolveSiegeDay(
    *  A FLICKER (creatures only): the creature is taken out before it
    *  arrives and stands up at the next dawn — no Arrival, no strike
    *  today, its body kept (counters included). A creature the defender
-   *  never had to answer is their credit. Not an UNCOUNTERABLE creature —
-   *  the trigger keeps waiting. */
+   *  never had to answer is their credit. Not an UNSTOPPABLE cast — the
+   *  neutralise keeps waiting (it cannot be neutralised); a FLICKER
+   *  takes an unstoppable creature out all the same: the flicker is the
+   *  answer to unstoppable. */
   const neutralised = (play: SiegePlayInput, kind: 'creature' | 'spell', emit: Emit, attack = 0): boolean => {
-    if (kind === 'creature' && keywordsOf(play.card).includes('uncounterable')) return false;
-    const cs = covering(play.userId).find((c) => (c.trigger === 'flicker' ? kind === 'creature' : c.what === 'card' || c.what === kind));
+    const unstoppable = keywordsOf(play.card).includes('unstoppable');
+    const cs = covering(play.userId).find((c) =>
+      c.trigger === 'flicker' ? kind === 'creature' : !unstoppable && (c.what === 'card' || c.what === kind),
+    );
     if (!cs) return false;
     cs.spent = true;
     if (kind === 'creature') stopped += Math.max(0, attack);

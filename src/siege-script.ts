@@ -40,7 +40,7 @@
  *
  * Keywords — the whole list: flying, ranged, deadly, overrun, focussed strike,
  * dual attack, fatigue, swarm, shifting, sanctuary, infiltrate, bodyguard,
- * indestructible, uncounterable, afterlife, tide, plunder, servant, flow.
+ * indestructible, unstoppable, afterlife, tide, plunder, servant, flow.
  * Only the ATTACKER has creatures, so every creature keyword is about how a
  * creature is answered (`SIEGE_KEYWORD_RULES`).
  *
@@ -147,7 +147,7 @@ import type { Faction } from './core.js';
  * valid). A set written against a NEWER version than the engine holds is
  * refused at load — update the game, not the set.
  */
-export const SCRIPT_VERSION = 2;
+export const SCRIPT_VERSION = 3;
 
 // ── keywords ──────────────────────────────────────────────────────────────────
 
@@ -166,7 +166,7 @@ export type SiegeKeyword =
   | 'infiltrate'
   | 'bodyguard'
   | 'indestructible'
-  | 'uncounterable'
+  | 'unstoppable'
   | 'afterlife'
   | 'tide'
   | 'plunder'
@@ -189,7 +189,7 @@ export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
   infiltrate: 'Moats, palisades, passes and thorns do not stop me.',
   bodyguard: 'While I stand, enemy spells can only target creatures with bodyguard.',
   indestructible: 'Damage and destroy do nothing to me.',
-  uncounterable: 'I cannot be neutralised or flickered.',
+  unstoppable: 'I cannot be neutralised.',
   afterlife: 'The first time I die each week, I return to the board at dawn.',
   tide: 'At each dawn, I gain +1/+0.',
   plunder: 'Each dusk my hit lands, I gain +1/+0 for good.',
@@ -200,7 +200,12 @@ export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
 /** Keywords that are for the day a creature ARRIVES — never granted. */
 const ARRIVAL_KEYWORDS: SiegeKeyword[] = ['dual attack', 'fatigue'];
 /** Keywords that are part of a creature's print — never granted. */
-const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'uncounterable', 'afterlife', 'tide', 'plunder', 'servant', 'flow'];
+const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'unstoppable', 'afterlife', 'tide', 'plunder', 'servant', 'flow'];
+
+/** The keywords a SPELL may print — the one keyword of BOTH suites: a
+ *  creature's cast cannot be neutralised, and neither can a spell's.
+ *  Every other keyword is a creature's alone. */
+export const SIEGE_SPELL_KEYWORDS: SiegeKeyword[] = ['unstoppable'];
 
 export const SIEGE_KEYWORDS = Object.keys(SIEGE_KEYWORD_RULES) as SiegeKeyword[];
 
@@ -328,12 +333,11 @@ export const SIEGE_ANSWER_RULES: Record<SiegeAnswer, SiegeAnswerRule> = {
   neutralise: {
     rule: 'It waits, armed and seen: the next cast of the named kind is paid, spent and does nothing.',
     side: 'hybrid',
-    answeredBy: 'an uncounterable creature passes, and the trap keeps waiting',
+    answeredBy: 'an unstoppable cast passes, and the trap keeps waiting',
   },
   flicker: {
     rule: 'It waits: the next creature they cast is taken out and stands up at the next dawn.',
     side: 'defender',
-    answeredBy: 'an uncounterable creature passes',
     book: 'It waits: the next creature they cast is taken out and stands up next turn.',
   },
   break: {
@@ -780,7 +784,7 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Return target creature to your hand.', target: 'own', note: 'attacker only — one of MY creatures comes back with its card, to be cast (and paid) again: its Arrival once more, or out of a sweeper\'s way. Counters and attached enchantments are lost' },
   { text: 'Return target fallen creature to your hand.', target: 'fallen', note: 'attacker only — it aims at one of MY DEAD creatures on the board (never a token): its card is in hand again, to be cast and paid once more' },
   { text: 'Return target fallen creature to the board.', target: 'fallen', note: 'attacker only — the REVIVAL: it aims at one of MY DEAD creatures on the board (never a token), which stands again where it fell, unpaid, with its counters and healed; it does not ARRIVE again (no Arrival line, no dual attack) and attacks at dusk. A whole creature for the price of the spell — strongest on the dearest body' },
-  { text: 'Neutralise the next creature your opponent casts.', target: 'none', note: 'a COUNTERSPELL, defender only — it waits, ARMED AND SEEN BY BOTH PLAYERS, for the attacker\'s next turn: their first creature is paid, spent and never lands. Also "the next spell" (every cast that is not a creature — both roles) and "the next card" (both roles). Not an uncounterable creature. It holds the caster\'s ONE Legendary Effect slot (a forge, a blessing or another legendary trigger replaces it), and the opponent can bait it — that is the drawback. House of Nobles; a spell line or an Arrival only' },
+  { text: 'Neutralise the next creature your opponent casts.', target: 'none', note: 'a COUNTERSPELL, defender only — it waits, ARMED AND SEEN BY BOTH PLAYERS, for the attacker\'s next turn: their first creature is paid, spent and never lands. Also "the next spell" (every cast that is not a creature — both roles) and "the next card" (both roles). Not an unstoppable cast (it cannot be neutralised; a flicker still takes the creature). It holds the caster\'s ONE Legendary Effect slot (a forge, a blessing or another legendary trigger replaces it), and the opponent can bait it — that is the drawback. House of Nobles; a spell line or an Arrival only' },
   { text: 'At the next dawn, gain mana of the neutralised spell\'s faction equal to its cost.', target: 'none', note: 'the DRAIN — the rider on a counterspell (Faction Drain): when the neutralise fires, the refused spell\'s cost is owed back to its caster\'s pool at the next dawn, in the refused spell\'s faction (a neutral spell\'s cost comes back open). It collects ONCE, when the trigger fires; a trigger that lapses unfired collects nothing, and a drain sprung on Sunday is owed a dawn that never comes' },
 ];
 
@@ -1451,6 +1455,17 @@ export function siegeScriptOf(card: { types: string[]; ruleText: string }): Sieg
       continue;
     }
 
+    // a KEYWORD line — a spell may print UNSTOPPABLE (the one keyword of
+    // both suites: its cast cannot be neutralised); every other keyword is
+    // a creature's alone
+    const spellWords = t.split(/\s*,\s*/);
+    if (spellWords.every((w) => (SIEGE_KEYWORDS as string[]).includes(w))) {
+      const stranger = spellWords.find((w) => !SIEGE_SPELL_KEYWORDS.includes(w as SiegeKeyword));
+      if (stranger) issue(`${stranger} is a creature's keyword — a spell prints unstoppable alone`);
+      else for (const w of spellWords) if (!script.keywords.includes(w as SiegeKeyword)) script.keywords.push(w as SiegeKeyword);
+      continue;
+    }
+
     // the DAY a spell is bound to — a drawback, no effect
     const bound = t.match(/^cast only on ([a-z]+)$/);
     if (bound) {
@@ -1584,11 +1599,17 @@ export function siegeTextLines(card: { types: string[]; subTypes?: string[]; rul
       .toLowerCase()
       .split(/\s*,\s*/)
       .every((w) => w in SIEGE_KEYWORD_RULES);
+  const isSpellKeywordLine = (line: string): boolean =>
+    line
+      .replace(/\.$/, '')
+      .toLowerCase()
+      .split(/\s*,\s*/)
+      .every((w) => SIEGE_SPELL_KEYWORDS.includes(w as SiegeKeyword));
   const rest = card.ruleText
     .replace(/\([^)]*\)/g, '')
     .split('\n')
     .map((line) => line.replace(/\s+/g, ' ').trim())
-    .filter((line) => line && !(isCreature && isKeywordLine(line)));
+    .filter((line) => line && !(isCreature && isKeywordLine(line)) && !isSpellKeywordLine(line));
   const isPactLine = (line: string): boolean => isCreature && /^pact:/i.test(line);
   return [
     // a PACT is part of the cost — it is read first, with what it asks
