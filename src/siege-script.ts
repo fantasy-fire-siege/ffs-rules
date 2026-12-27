@@ -180,7 +180,9 @@ export type SiegeKeyword =
   | 'servant'
   | 'flow'
   | 'mourn'
-  | 'standoff';
+  | 'standoff'
+  | 'chief'
+  | 'band';
 
 /** Every keyword with its one-line rule (the card's reminder text). */
 export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
@@ -206,12 +208,14 @@ export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
   flow: 'Flow state — I grow +1/+1 whenever we cast a noncreature spell.',
   mourn: 'Each time one of your other creatures dies, I gain +1/+0 for good.',
   standoff: 'Each dawn, I gain a shield.',
+  chief: 'My tribe-mates get +1/+1 while I stand.',
+  band: 'I get +1/+0 for each other creature of my tribe.',
 };
 
 /** Keywords that are for the day a creature ARRIVES — never granted. */
 const ARRIVAL_KEYWORDS: SiegeKeyword[] = ['dual attack', 'fatigue'];
 /** Keywords that are part of a creature's print — never granted. */
-const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'unstoppable', 'afterlife', 'tide', 'plunder', 'servant', 'flow', 'mourn', 'standoff'];
+const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'unstoppable', 'afterlife', 'tide', 'plunder', 'servant', 'flow', 'mourn', 'standoff', 'chief', 'band'];
 
 /** The keywords a SPELL may print — the one keyword of BOTH suites: a
  *  creature's cast cannot be neutralised, and neither can a spell's.
@@ -250,6 +254,8 @@ export const SIEGE_KEYWORD_BOOK: Partial<Record<SiegeKeyword, string>> = {
   flow: '+1/+1 whenever its owner casts a noncreature spell.',
   mourn: 'each time one of its owner’s other creatures dies, +1/+0 for good.',
   standoff: 'at each dawn it gains a shield.',
+  chief: 'while it stands, its tribe-mates get +1/+1.',
+  band: '+1/+0 for each other creature of its tribe.',
 };
 
 // ── the answers (the defender's keywords) ─────────────────────────────────────

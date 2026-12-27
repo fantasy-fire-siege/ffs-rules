@@ -1713,9 +1713,14 @@ export function resolveSiegeDay(
   // … and TIDE — the flood rises: every standing creature that carries it
   // gains +1/+0 at each dawn, for good. The dawn it is cast on is spent:
   // the first rise is the morning after.
-  // TODO(cacao) — STANDOFF, the wiring pass: every standing creature that
-  // prints 'standoff' gains a shield here (live.shield = true — the board
-  // initialises shield:false, so each morning re-arms it).
+  // … and STANDOFF — the law re-arms: every standing creature that prints
+  // it gains its shield back each morning (the board initialises
+  // shield:false, so each dawn re-arms it). The dawn it is cast on is
+  // spent: the first shield is the morning after.
+  for (const c of state.creatures) {
+    if (c.dead || !c.keywords.includes('standoff')) continue;
+    board.get(c.cardId)!.shield = true;
+  }
   for (const c of state.creatures) {
     if (c.dead || !c.keywords.includes('tide')) continue;
     c.attack += 1;
@@ -1751,6 +1756,35 @@ export function resolveSiegeDay(
     [...board.values()].filter((c) => !c.dead && c.base.userId === userId && c.base.cardId !== except).length;
   for (const c of board.values()) {
     if (!c.dead && c.base.keywords.includes('swarm')) c.attack += hostSize(c.base.userId, c.base.cardId);
+  }
+  /** A creature's tribes, lower-cased — the tribal keywords read them. */
+  const tribesOf = (c: Live): string[] => c.base.subTypes.map((s) => s.toLowerCase());
+  /** They share at least one tribe. */
+  const sharesTribe = (a: Live, b: Live): boolean => {
+    const at = tribesOf(a);
+    return tribesOf(b).some((t) => at.includes(t));
+  };
+  /** The standing TRIBE-MATES of a creature — its owner's side, never itself. */
+  const tribeMates = (c: Live): Live[] =>
+    [...board.values()].filter((m) => !m.dead && m.base.userId === c.base.userId && m.base.cardId !== c.base.cardId && sharesTribe(m, c));
+  /** BAND — the banders of a creature's tribes (its owner's side, never itself). */
+  const banding = (c: Live): Live[] =>
+    tribeMates(c).filter((m) => m.base.keywords.includes('band'));
+  /** CHIEF — the standing chiefs of a creature's tribes (its owner's side, never itself). */
+  const chiefs = (c: Live): Live[] =>
+    tribeMates(c).filter((m) => m.base.keywords.includes('chief'));
+  // BAND — the tribal muster: +1 attack for each OTHER standing creature
+  // of my tribe (kept current as creatures join and fall)
+  for (const c of board.values()) {
+    if (!c.dead && c.base.keywords.includes('band')) c.attack += tribeMates(c).length;
+  }
+  // CHIEF — the lord: while it stands, its tribe-mates get +1/+1
+  for (const c of board.values()) {
+    if (c.dead || !c.base.keywords.includes('chief')) continue;
+    for (const m of tribeMates(c)) {
+      m.attack += 1;
+      m.defence += 1;
+    }
   }
   const alive = (cardId: string | undefined): Live | undefined => {
     const b = cardId ? board.get(cardId) : undefined;
@@ -2028,13 +2062,27 @@ export function resolveSiegeDay(
   /** `c` is dead — for good: the swarm loses one, and its FALLEN line
    *  resolves for its owner. */
   const fall = (c: Live, emit: Emit): void => {
-    // TODO(cacao) — MOURN, the wiring pass: every standing creature of
-    // c.base.userId that prints 'mourn' gains +1 attack for good here —
-    // the dead feed the dead (the script prints it; a
-    // siege-cacao-mechanics test will pin the behaviour).
     c.dead = true;
     c.base.dead = true; // death is permanent
+    // MOURN — the dead feed the dead: every standing mourner of the owner
+    // gains +1 attack for good
+    for (const s of board.values()) {
+      if (s.dead || s.base.userId !== c.base.userId || !s.base.keywords.includes('mourn')) continue;
+      s.attack += 1;
+      s.base.attack += 1;
+      s.base.countered = true;
+      emit('strengthened', `mourn — ${s.base.name} feeds on the dead — ${s.attack}/${s.defence}`, s.base.cardId);
+    }
     for (const s of swarming(c.base.userId, c.base.cardId)) s.attack = Math.max(0, s.attack - 1);
+    // BAND — the tribe loses one: every bander of its tribe shrinks
+    for (const s of banding(c)) s.attack = Math.max(0, s.attack - 1);
+    // CHIEF — a fallen chief's aura ends: its tribe-mates shrink
+    if (c.base.keywords.includes('chief')) {
+      for (const m of tribeMates(c)) {
+        m.attack = Math.max(0, m.attack - 1);
+        m.defence = Math.max(0, m.defence - 1);
+      }
+    }
     release(c.base.cardId);
     for (const [oi, effect] of (c.base.fallen ?? []).entries())
       apply(effect, c.base.userId, undefined, emit, [c.base.cardId, FALLEN_KEY], undefined, oi);
@@ -2330,6 +2378,22 @@ export function resolveSiegeDay(
     // the host it joins
     for (const s of swarming(creature.userId, creature.cardId)) s.attack += 1;
     if (creature.keywords.includes('swarm')) live.attack += hostSize(creature.userId, creature.cardId);
+    // BAND — a newcomer of my tribe grows every bander of it; a bander
+    // counts the tribe it joins
+    for (const s of banding(live)) s.attack += 1;
+    if (creature.keywords.includes('band')) live.attack += tribeMates(live).length;
+    // CHIEF — a chief lifts its tribe as it stands; a newcomer of its
+    // tribe arrives lifted
+    for (const ch of chiefs(live)) {
+      live.attack += 1;
+      live.defence += 1;
+    }
+    if (creature.keywords.includes('chief')) {
+      for (const m of tribeMates(live)) {
+        m.attack += 1;
+        m.defence += 1;
+      }
+    }
     board.set(creature.cardId, live);
     return live;
   };
@@ -2680,6 +2744,15 @@ export function resolveSiegeDay(
         state.creatures = state.creatures.filter((c) => c !== target.base);
         release(target.base.cardId);
         for (const s of swarming(target.base.userId, target.base.cardId)) s.attack = Math.max(0, s.attack - 1);
+        // BAND — a sent-away tribe-mate is one fewer; a sent-away chief's
+        // aura ends
+        for (const s of banding(target)) s.attack = Math.max(0, s.attack - 1);
+        if (target.base.keywords.includes('chief')) {
+          for (const m of tribeMates(target)) {
+            m.attack = Math.max(0, m.attack - 1);
+            m.defence = Math.max(0, m.defence - 1);
+          }
+        }
         if (!target.base.token) returned.push(target.base.cardId);
         emit(
           'returned',
@@ -2989,6 +3062,15 @@ export function resolveSiegeDay(
         state.creatures = state.creatures.filter((c) => c !== target.base);
         release(target.base.cardId);
         for (const s of swarming(target.base.userId, target.base.cardId)) s.attack = Math.max(0, s.attack - 1);
+        // BAND — a withdrawn tribe-mate is one fewer; a withdrawn chief's
+        // aura ends
+        for (const s of banding(target)) s.attack = Math.max(0, s.attack - 1);
+        if (target.base.keywords.includes('chief')) {
+          for (const m of tribeMates(target)) {
+            m.attack = Math.max(0, m.attack - 1);
+            m.defence = Math.max(0, m.defence - 1);
+          }
+        }
         if (!target.base.token) returned.push(target.base.cardId);
         emit('returned', target.base.token ? `${nameOf(target)} is sent away — a token is gone for good` : `${nameOf(target)} returns to its owner's hand`, target.base.cardId);
         return;
@@ -3025,6 +3107,21 @@ export function resolveSiegeDay(
         }
         for (const s of swarming(actor, fallen.base.cardId)) s.attack += 1;
         if (fallen.base.keywords.includes('swarm')) fallen.attack += hostSize(actor, fallen.base.cardId);
+        // BAND — the revived counts its tribe again; the tribe counts it
+        for (const s of banding(fallen)) s.attack += 1;
+        if (fallen.base.keywords.includes('band')) fallen.attack += tribeMates(fallen).length;
+        // CHIEF — the revived stands under its chiefs again; a revived
+        // chief lifts its tribe again
+        for (const ch of chiefs(fallen)) {
+          fallen.attack += 1;
+          fallen.defence += 1;
+        }
+        if (fallen.base.keywords.includes('chief')) {
+          for (const m of tribeMates(fallen)) {
+            m.attack += 1;
+            m.defence += 1;
+          }
+        }
         touch(fallen, 'strengthened');
         emit('strengthened', `${nameOf(fallen)} stands again — ${fallen.attack}/${fallen.defence}`, fallen.base.cardId);
         return;
