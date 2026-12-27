@@ -1713,6 +1713,9 @@ export function resolveSiegeDay(
   // … and TIDE — the flood rises: every standing creature that carries it
   // gains +1/+0 at each dawn, for good. The dawn it is cast on is spent:
   // the first rise is the morning after.
+  // TODO(cacao) — STANDOFF, the wiring pass: every standing creature that
+  // prints 'standoff' gains a shield here (live.shield = true — the board
+  // initialises shield:false, so each morning re-arms it).
   for (const c of state.creatures) {
     if (c.dead || !c.keywords.includes('tide')) continue;
     c.attack += 1;
@@ -2025,6 +2028,10 @@ export function resolveSiegeDay(
   /** `c` is dead — for good: the swarm loses one, and its FALLEN line
    *  resolves for its owner. */
   const fall = (c: Live, emit: Emit): void => {
+    // TODO(cacao) — MOURN, the wiring pass: every standing creature of
+    // c.base.userId that prints 'mourn' gains +1 attack for good here —
+    // the dead feed the dead (the script prints it; a
+    // siege-cacao-mechanics test will pin the behaviour).
     c.dead = true;
     c.base.dead = true; // death is permanent
     for (const s of swarming(c.base.userId, c.base.cardId)) s.attack = Math.max(0, s.attack - 1);

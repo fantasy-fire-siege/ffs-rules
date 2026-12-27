@@ -40,7 +40,8 @@
  *
  * Keywords — the whole list: flying, ranged, deadly, overrun, focussed strike,
  * dual attack, fatigue, swarm, shifting, sanctuary, infiltrate, bodyguard,
- * indestructible, unstoppable, afterlife, tide, plunder, servant, flow.
+ * indestructible, unstoppable, afterlife, tide, plunder, servant, flow,
+ * mourn, standoff.
  * Only the ATTACKER has creatures, so every creature keyword is about how a
  * creature is answered (`SIEGE_KEYWORD_RULES`).
  *
@@ -177,7 +178,9 @@ export type SiegeKeyword =
   | 'tide'
   | 'plunder'
   | 'servant'
-  | 'flow';
+  | 'flow'
+  | 'mourn'
+  | 'standoff';
 
 /** Every keyword with its one-line rule (the card's reminder text). */
 export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
@@ -201,12 +204,14 @@ export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
   plunder: 'Each dusk my hit lands, I gain +1/+0 for good.',
   servant: 'The first time one of your other creatures is destroyed each day, I die instead.',
   flow: 'Flow state — I grow +1/+1 whenever we cast a noncreature spell.',
+  mourn: 'Each time one of your other creatures dies, I gain +1/+0 for good.',
+  standoff: 'Each dawn, I gain a shield.',
 };
 
 /** Keywords that are for the day a creature ARRIVES — never granted. */
 const ARRIVAL_KEYWORDS: SiegeKeyword[] = ['dual attack', 'fatigue'];
 /** Keywords that are part of a creature's print — never granted. */
-const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'unstoppable', 'afterlife', 'tide', 'plunder', 'servant', 'flow'];
+const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'unstoppable', 'afterlife', 'tide', 'plunder', 'servant', 'flow', 'mourn', 'standoff'];
 
 /** The keywords a SPELL may print — the one keyword of BOTH suites: a
  *  creature's cast cannot be neutralised, and neither can a spell's.
@@ -243,6 +248,8 @@ export const SIEGE_KEYWORD_BOOK: Partial<Record<SiegeKeyword, string>> = {
   plunder: 'each time its attack reaches a wall, +1/+0 for good.',
   servant: 'the first time one of its owner’s other creatures is destroyed in a turn, it dies instead.',
   flow: '+1/+1 whenever its owner casts a noncreature spell.',
+  mourn: 'each time one of its owner’s other creatures dies, +1/+0 for good.',
+  standoff: 'at each dawn it gains a shield.',
 };
 
 // ── the answers (the defender's keywords) ─────────────────────────────────────
