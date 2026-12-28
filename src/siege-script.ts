@@ -182,7 +182,8 @@ export type SiegeKeyword =
   | 'mourn'
   | 'standoff'
   | 'chief'
-  | 'band';
+  | 'band'
+  | 'burn';
 
 /** Every keyword with its one-line rule (the card's reminder text). */
 export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
@@ -210,12 +211,13 @@ export const SIEGE_KEYWORD_RULES: Record<SiegeKeyword, string> = {
   standoff: 'Each dawn, I gain a shield.',
   chief: 'My tribe-mates get +1/+1 while I stand.',
   band: 'I get +1/+0 for each other creature of my tribe.',
+  burn: 'Each time I hit the castle, half the time the city catches fire — a burning city takes 1 damage at each dusk.',
 };
 
 /** Keywords that are for the day a creature ARRIVES — never granted. */
 const ARRIVAL_KEYWORDS: SiegeKeyword[] = ['dual attack', 'fatigue'];
 /** Keywords that are part of a creature's print — never granted. */
-const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'unstoppable', 'afterlife', 'tide', 'plunder', 'servant', 'flow', 'mourn', 'standoff', 'chief', 'band'];
+const PRINTED_KEYWORDS: SiegeKeyword[] = ['focussed strike', 'charge', 'swarm', 'shifting', 'sanctuary', 'infiltrate', 'bodyguard', 'indestructible', 'unstoppable', 'afterlife', 'tide', 'plunder', 'servant', 'flow', 'mourn', 'standoff', 'chief', 'band', 'burn'];
 
 /** The keywords a SPELL may print — the one keyword of BOTH suites: a
  *  creature's cast cannot be neutralised, and neither can a spell's.
@@ -256,6 +258,7 @@ export const SIEGE_KEYWORD_BOOK: Partial<Record<SiegeKeyword, string>> = {
   standoff: 'at each dawn it gains a shield.',
   chief: 'while it stands, its tribe-mates get +1/+1.',
   band: '+1/+0 for each other creature of its tribe.',
+  burn: 'each time it hits the wall, half the time the city catches fire — a burning city takes 1 damage at every dusk.',
 };
 
 // ── the answers (the defender's keywords) ─────────────────────────────────────
@@ -542,6 +545,16 @@ export type SiegeEffect =
   /** The castle's wall is hit directly — the enemy's (an attacker only),
    *  or with `whoever` THE castle, even when its own defender casts it. */
   | { kind: 'ram'; damage: number; whoever?: true }
+  /** BURN — half the time the defended city CATCHES FIRE (an attacker
+   *  only): the fire is a state, not a stack — a second burn does
+   *  nothing, and a FIREPROOF city does not catch (a suppress lifts
+   *  that). A burning city takes 1 damage at each dusk's end, after the
+   *  heals and the rebuild, until an extinguish or the fall. The roll is
+   *  the seed's hash — the same seed resolves the same fire. */
+  | { kind: 'burn' }
+  /** EXTINGUISH — the defended city's fires go out (its defender's line;
+   *  there is no other city to put out). */
+  | { kind: 'extinguish' }
   /** My host (or its named subtypes, or — `countered` — those that hold a
    *  +X/+Y counter) grows for the day. */
   | { kind: 'buff'; attack: number; defence: number; subTypes: string[] | null; countered?: true }
@@ -743,7 +756,11 @@ export type SiegeCityBonus =
   | { kind: 'calm' }
   /** Only creatures at dusk damage the castle — no castle strikes, no
    *  charge, no deadly death blows — but a focussed striker's. */
-  | { kind: 'warded' };
+  | { kind: 'warded' }
+  /** THE FIREPROOF CITY — it cannot catch fire (card-script.md 0.96): a
+   *  burn does nothing to it while this line stands. It may sit beside
+   *  the city's one bonus — the immunity is a trait, not the bonus. */
+  | { kind: 'fireproof' };
 
 /** Every city bonus as text — one canonical example each, with what it
  *  does. The docs, the design prompt and the tests read this list. */
@@ -760,6 +777,7 @@ export const SIEGE_CITY_TEMPLATES: { text: string; note: string }[] = [
   { text: 'The first creature the attacker casts each day costs 1 more.', note: '' },
   { text: 'Your castle takes no damage on Wednesday.', note: 'from anything' },
   { text: 'Only creatures at dusk damage your castle.', note: 'no castle strikes, no charge, no deadly death blow — but a focussed striker\'s' },
+  { text: 'This city can\'t burn.', note: 'FIREPROOF — a burn does nothing while this stands; it may sit beside the city\'s one bonus (the immunity is a trait, not the bonus). A suppress lifts it for its day — and the window is open' },
 ];
 
 /** One city line (lowercase, no trailing period) → the bonus, or null. */
@@ -784,6 +802,7 @@ function parseCityBonus(t: string): SiegeCityBonus | null {
   if (m) return { kind: 'tax', amount: Number(m[1]) };
   if (t === 'your castle takes no damage on wednesday') return { kind: 'calm' };
   if (t === 'only creatures at dusk damage your castle') return { kind: 'warded' };
+  if (/^this city (?:can['’]?t|cannot) burn$/.test(t)) return { kind: 'fireproof' };
   return null;
 }
 
@@ -863,6 +882,8 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Your castle takes 2 less damage today.', target: 'none', note: "defender only — a WARD: the castle's pool for the day. The first N damage it would take is prevented — from dusk swings and from spells alike; a focussed strike goes through it, two wards add. THE protective answer priced cheap: the day's partial shield, a mana under Peace" },
   { text: 'Your castle takes at most 3 damage today.', target: 'none', note: "defender only — the RAMPART: the day's CAP on creature damage, hits counted together (a focussed strike goes through it, uncapped; a spell's strike is no creature attacking). Where the ward answers many small hits, the rampart answers ONE huge hitter. 2 mana at 4, 3 at 2 — near-peace at the small numbers" },
   { text: 'Deal 2 damage to the enemy castle.', target: 'none', note: 'does nothing while defending' },
+  { text: 'Half the time, the enemy city catches fire.', target: 'none', note: 'attacker only — BURN: the fire is a STATE, not a stack — a second burn does nothing. A burning city takes 1 damage at each dusk\'s end, after the heals and the rebuild — the fire is inside the walls: no peace, moat, palisade, ward or calm answers it, and it burns until an extinguish or the fall. A FIREPROOF city ("This city can\'t burn.") does not catch — a suppress lifts that for the day, and the window is open. The roll is the seed\'s hash, so a replay burns the same. Price the CHANCE, not the certainty — and mind the blue and the red: half the cities do not burn' },
+  { text: 'Extinguish your city\'s fires.', target: 'none', note: 'defender only — the fire\'s one answer besides the fall. Dead weight while nothing burns — pair it with a small rider, or keep it at cost 1' },
   { text: 'Deal 2 damage to the castle.', target: 'none', note: 'hits the defended castle whoever casts it — a price for the defender, a gift for the attacker' },
   { text: 'Your host gets +1/+1 today.', target: 'none', note: 'all my creatures; or a subtype: "Your Soldiers get +1/+1 today."' },
   { text: 'Your creatures with a +1/+1 counter get +2/+0 today.', target: 'none', note: 'the host buff for those that have GROWN (any +X/+Y counter) — refused with none' },
@@ -1078,6 +1099,8 @@ function parseEffect(t: string): SiegeEffect | null {
   if (m) return { kind: 'toll', amount: Number(m[1]) };
   if (t === 'the enemy castle\'s bonus is disabled today') return { kind: 'suppress' };
   if (t === 'the enemy castle\'s bonus is disabled for good') return { kind: 'suppress', forGood: true };
+  if (/^half the time,? the enemy city catches fire$/.test(t)) return { kind: 'burn' };
+  if (/^extinguish (?:your|the) (?:city|castle)['’]?s? fires$/.test(t)) return { kind: 'extinguish' };
   m = t.match(/^your creatures with a \+1\/\+1 counter get \+(\d+)\/\+(\d+) today$/);
   if (m) return { kind: 'buff', attack: Number(m[1]), defence: Number(m[2]), subTypes: null, countered: true };
   m = t.match(/^creatures you cast arrive with a \+(\d+)\/\+\1 counter$/);
@@ -1200,6 +1223,10 @@ export function siegeEffectSummary(effect: SiegeEffect): string {
       return `the castle takes at most ${effect.amount} damage today`;
     case 'ram':
       return effect.whoever ? `${effect.damage} damage to the castle` : `${effect.damage} damage to the enemy castle`;
+    case 'burn':
+      return 'half the time the city catches fire';
+    case 'extinguish':
+      return 'the city\'s fires go out';
     case 'buff':
       return `${effect.countered ? 'your creatures with a +1/+1 counter' : who(effect.subTypes)} +${effect.attack}/+${effect.defence} today`;
     case 'keyword':
@@ -1454,10 +1481,15 @@ export function siegeScriptOf(card: { types: string[]; ruleText: string }): Sieg
     }
 
     if (isCity) {
-      // ONE line: what the city gives its defender
+      // ONE line: what the city gives its defender — plus, since 0.96, the
+      // FIREPROOF trait ("This city can't burn."), which is not the bonus
+      // but an immunity: it may sit beside the one line, never beside itself
       const bonus = parseCityBonus(t);
       if (!bonus) issue('not a city bonus');
-      else if (script.city.length > 0) issue('a city has one bonus');
+      else if (bonus.kind === 'fireproof') {
+        if (script.city.some((b) => b.kind === 'fireproof')) issue('a city has one bonus');
+        else script.city.push(bonus);
+      } else if (script.city.some((b) => b.kind !== 'fireproof')) issue('a city has one bonus');
       else script.city.push(bonus);
       continue;
     }
