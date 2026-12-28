@@ -340,8 +340,9 @@ export interface SiegeAttachment {
   /** Off the board for good — an enchantment whose creature left. */
   gone: boolean;
   /** What the card gave its bearer — taken back exactly when an equipment
-   *  moves or an enchantment is broken. A curse's is what it TOOK: below 0. */
-  gave: { attack: number; defence: number; keywords: SiegeKeyword[] };
+   *  moves or an enchantment is broken. A curse's is what it TOOK: below 0.
+   *  An ARMED BEARER's marks the outlet lines it pushed and the head it set. */
+  gave: { attack: number; defence: number; keywords: SiegeKeyword[]; ability?: boolean; head?: boolean };
 }
 
 /** A relic on the ATTACKER's board, beside the host — not a creature:
@@ -456,12 +457,6 @@ export interface SiegeState {
   drained: { userId: string; mana: SiegeMana; amount: number; day: number }[];
   /** Creatures a flicker took off the board — each stands up at its dawn. */
   flickered: SiegeFlickered[];
-  /** THE CITY IS BURNING — a Burn hit set it alight (card-script.md 0.96):
-   *  1 damage at each dusk's end, after the heals and the rebuild — the
-   *  fire is inside the walls, and nothing that answers an attack answers
-   *  it. It burns until an extinguish puts it out or the city falls. Fire
-   *  is a state: a second burn adds nothing. */
-  burning?: { by: string; onDay: number };
   /** Every hand card that was CAST this week (user id → card ids) — the
    *  exchange leaves these where they are. */
   cast: Record<string, string[]>;
@@ -552,7 +547,6 @@ export function siegeInitialCity(city: SiegeCityInput): SiegeState {
     counterspells: [],
     drained: [],
     flickered: [],
-    burning: undefined,
     cast: {},
     drawn: {},
     discarded: {},
@@ -657,17 +651,6 @@ export function siegeShiftRoll(seed: string, cardId: string, day: number): numbe
   return (h % 4) + 1;
 }
 
-/** THE CHANCE behind every "half the time" the script prints (the BURN
- *  roll, card-script.md 0.96): the seed hash's parity — true half the
- *  time, and the same seed, key and day roll the same fire on every
- *  replay. Never Math.random: a league week passes its seed, the solo
- *  siege its deal, and a settled day is a story that can be told again. */
-export function siegeChanceRoll(seed: string, key: string, day: number): boolean {
-  let h = 0x811c9dc5;
-  for (const ch of `${seed}:${key}:${day}`) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
-  return (h & 1) === 1;
-}
-
 /** One day's settled story — what the boards show. */
 export interface SiegeDayEvent {
   slot: number;
@@ -728,9 +711,6 @@ export interface SiegeDayResult {
   /** Wall raised today. */
   wallGain: number;
   fell: boolean;
-  /** THE CITY IS BURNING as this day ended — 1 damage at each dusk's end
-   *  (card-script.md 0.96). */
-  burning: boolean;
   events: SiegeDayEvent[];
   /** The creatures frozen today (board ids) — they thaw at dusk. */
   frozen: string[];
@@ -804,9 +784,6 @@ export interface SiegeWeekResult {
   fell: boolean;
   /** The day the city fell (null = held all week). */
   fellOnDay: number | null;
-  /** THE CITY IS BURNING as the week ended — 1 damage at each dusk's end
-   *  (card-script.md 0.96). */
-  burning: boolean;
   days: SiegeDayResult[];
 }
 
@@ -1166,6 +1143,7 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
     case 'frenzy':
     case 'attach':
     case 'attach keyword':
+    case 'attach ability':
     case 'hostBuff':
       return defending ? SIEGE_NO_HOST : null;
     case 'cost less':
@@ -1198,12 +1176,6 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
       return defending ? null : 'only the defended castle weakens its attackers';
     case 'ram':
       return defending && !effect.whoever ? 'only the attacker strikes a castle' : null;
-    case 'burn':
-      // the fire eats at the defended city — the attacker's torch alone
-      return defending ? 'only the attacker sets the enemy city alight' : null;
-    case 'extinguish':
-      // it is the burning city's own defender who puts the fire out
-      return defending ? null : 'only the defended city\'s fire can be put out';
     case 'mana':
     case 'relic mana':
     case 'income':
@@ -1373,6 +1345,9 @@ export function siegeEffectRefusal(
   }
   if ((effect.kind === 'damage' || effect.kind === 'destroy') && keywords?.includes('indestructible')) {
     return 'indestructible — damage and destroy do nothing to it';
+  }
+  if (effect.kind === 'attach ability' && ((target.ability?.length ?? 0) > 0 || target.head != null)) {
+    return 'it already has an ability';
   }
   if (effect.kind === 'destroy') {
     if (effect.countered && !target.countered) return 'it has no +1/+1 counter';
@@ -1961,25 +1936,6 @@ export function resolveSiegeDay(
     [attackerUserId, { spells: 0, creatures: 0 }],
     [defenderUserId, { spells: 0, creatures: 0 }],
   ]);
-  /** The BURN rolls made today, in order — the chance's key carries the
-   *  count, so two fires in one day roll apart, and a replay rolls the
-   *  same (the plays resolve in a settled order). */
-  let burnRolls = 0;
-  /** ONE TRY AT THE FIRE — the roll behind the burn spell and the burn
-   *  keyword's hits (the dusk, a strike, a charge alike). Fire is a
-   *  state: a burning city takes no second one; a FIREPROOF city does
-   *  not catch while its line stands (a suppress lifts it — `bonuses`
-   *  reads the city as it stands). The seed's hash decides. */
-  const tryIgnite = (by: string): 'ignited' | 'burning' | 'fireproof' | 'missed' => {
-    if (state.burning) return 'burning';
-    if (siegeBonus(bonuses, 'fireproof')) return 'fireproof';
-    burnRolls += 1;
-    if (siegeChanceRoll(input.seed ?? '', `burn:${burnRolls}`, input.day)) {
-      state.burning = { by, onDay: input.day };
-      return 'ignited';
-    }
-    return 'missed';
-  };
 
   // running pools — each side spends the day's mana in its city's colour.
   // A FACTION DRAIN that fired yesterday pays out at this dawn: the refused
@@ -2178,6 +2134,17 @@ export function resolveSiegeDay(
       } else if (e.kind === 'attach keyword' && !c.base.keywords.includes(e.keyword)) {
         c.base.keywords.push(e.keyword);
         a.gave.keywords.push(e.keyword);
+      } else if (e.kind === 'attach ability') {
+        // THE ARMED BEARER — the outlet joins the creature's ability (the
+        // use flow reads it like any printed one: once a day, it sits out,
+        // the buried body dies for real). The head it sets is taken back
+        // with the card.
+        (c.base.ability ??= []).push({ kind: 'sacrificeCost' }, e.effect);
+        a.gave.ability = true;
+        if (c.base.head == null) {
+          c.base.head = 'use';
+          a.gave.head = true;
+        }
       }
     }
   };
@@ -2191,6 +2158,16 @@ export function resolveSiegeDay(
     a.bearerId = null;
     a.gave = { attack: 0, defence: 0, keywords: [] };
     if (!c || c.dead) return;
+    // an ARMED BEARER loses its outlet first — the granted lines and the
+    // head it set go with the card
+    if (gave.ability) {
+      const inner = a.effects.find((e): e is Extract<SiegeLastingEffect, { kind: 'attach ability' }> => e.kind === 'attach ability')?.effect;
+      if (inner) {
+        const at = c.base.ability?.lastIndexOf(inner) ?? -1;
+        if (at > 0) c.base.ability?.splice(at - 1, 2); // the sacrificeCost beside it
+      }
+      if (gave.head) c.base.head = undefined;
+    }
     // a curse on it had cut into what this card gave: that part of the cut
     // goes with the card, so lifting the curse later gives no more back
     // than the creature ever had
@@ -2612,33 +2589,6 @@ export function resolveSiegeDay(
             ? `${dealt} damage strikes the castle — the wall stands at ${Math.max(0, state.wall)}`
             : `${cover(by)} — the strike does nothing`,
         );
-        return;
-      }
-      case 'burn': {
-        // THE CITY CATCHES FIRE — half the time (card-script.md 0.96)
-        const fire = tryIgnite(tokenKey[0]);
-        emit(
-          fire === 'ignited'
-            ? 'breakthrough'
-            : 'fizzled',
-          fire === 'ignited'
-            ? 'the city catches fire — it will burn at each dusk'
-            : fire === 'burning'
-              ? 'the city is already burning — the fire takes no second one'
-              : fire === 'fireproof'
-                ? 'the fire does not catch — the city cannot burn'
-                : 'the fire does not catch',
-        );
-        return;
-      }
-      case 'extinguish': {
-        // THE FIRES GO OUT — the burning city's one answer besides the fall
-        if (state.burning) {
-          state.burning = undefined;
-          emit('walled', 'the fires go out — the city is safe');
-        } else {
-          emit('fizzled', 'nothing burns — the fires are already out');
-        }
         return;
       }
       case 'buff': {
@@ -3075,23 +3025,6 @@ export function resolveSiegeDay(
               : `the charge — but ${cover(c)}: ${nameOf(c)} deals nothing`,
             hit.cardId,
           );
-          // BURN — a charge's hit is a hit like any other: it rolls
-          // (card-script.md 0.96)
-          const strikerKeywords = dampened.has(c.base.cardId) ? [] : [...c.base.keywords, ...(ownGrants.get(c.base.cardId) ?? [])];
-          if (dealt > 0 && strikerKeywords.includes('burn')) {
-            const fire = tryIgnite(hit.cardId);
-            emit(
-              fire === 'ignited' ? 'breakthrough' : 'fizzled',
-              fire === 'ignited'
-                ? `the charge — ${nameOf(c)} sets the city alight — it will burn at each dusk`
-                : fire === 'burning'
-                  ? `the charge — but the city is already burning`
-                  : fire === 'fireproof'
-                    ? `the charge — but the city cannot burn`
-                    : `the charge — the fire does not catch`,
-              hit.cardId,
-            );
-          }
         }
         return;
       }
@@ -3146,23 +3079,6 @@ export function resolveSiegeDay(
             : `${nameOf(target)} cannot reach the castle now — it deals nothing`,
           target.base.cardId,
         );
-        // BURN — a strike is a hit like any other: it rolls (the dusk's
-        // hit rolls again — two chances on a striker, card-script.md 0.96)
-        const strikerKeywords = dampened.has(target.base.cardId) ? [] : [...target.base.keywords, ...(ownGrants.get(target.base.cardId) ?? [])];
-        if (dealt > 0 && strikerKeywords.includes('burn')) {
-          const fire = tryIgnite(target.base.cardId);
-          emit(
-            fire === 'ignited' ? 'breakthrough' : 'fizzled',
-            fire === 'ignited'
-              ? `${nameOf(target)} sets the city alight — it will burn at each dusk`
-              : fire === 'burning'
-                ? `the strike — but the city is already burning`
-                : fire === 'fireproof'
-                  ? `the strike — but the city cannot burn`
-                  : `the strike — the fire does not catch`,
-            target.base.cardId,
-          );
-        }
         return;
       }
       case 'withdraw':
@@ -3745,25 +3661,6 @@ export function resolveSiegeDay(
       }
       hitCastle(deals, true, c);
       duskEvent('breakthrough', hit.cardId, attackerUserId, `${siegeDualAttacks({ ...c.base, gained: dampened.has(c.base.cardId) ? [] : ownGrants.get(c.base.cardId) }, input.day) ? 'dual attack — ' : ''}${deals} hits the castle`);
-      // BURN — half the time a hit sets the city alight (a printed
-      // keyword; dampened away). The roll is the seed's hash
-      // (card-script.md 0.96).
-      const strikerKeywords = dampened.has(c.base.cardId) ? [] : [...c.base.keywords, ...(ownGrants.get(c.base.cardId) ?? [])];
-      if (strikerKeywords.includes('burn')) {
-        const fire = tryIgnite(hit.cardId);
-        duskEvent(
-          fire === 'ignited' ? 'breakthrough' : 'fizzled',
-          hit.cardId,
-          attackerUserId,
-          fire === 'ignited'
-            ? `${nameOf(c)} sets the city alight — it will burn at each dusk`
-            : fire === 'burning'
-              ? `${nameOf(c)} strikes — but the city is already burning`
-              : fire === 'fireproof'
-                ? `${nameOf(c)} strikes — but the city cannot burn`
-                : `${nameOf(c)} strikes — the fire does not catch`,
-        );
-      }
       // PLUNDER — the sack feeds the war band: a hit that lands fattens
       // its maker for good
       if (c.base.keywords.includes('plunder')) {
@@ -3808,16 +3705,6 @@ export function resolveSiegeDay(
       wallGain += masons;
       duskEvent('walled', undefined, defenderUserId, `the decree holds — the wall rises by ${masons}, now ${state.wall}`);
     }
-    // THE FIRE — a burning city takes 1 damage at the dusk's end, after
-    // the heals and the rebuild: the fire is inside the walls, and no
-    // peace, moat, palisade, calm or ward answers it. Only an extinguish
-    // or the fall ends it — a city the fire alone brings down has burned
-    // (card-script.md 0.96).
-    if (state.burning && state.wall > 0) {
-      state.wall -= 1;
-      damage += 1;
-      duskEvent('breakthrough', undefined, attackerUserId, `the fire eats at the wall — it stands at ${state.wall}`);
-    }
   }
 
   // dusk heals — day-local wounds, freezes and buffs evaporate
@@ -3829,7 +3716,6 @@ export function resolveSiegeDay(
     wall: state.wall,
     wallGain,
     fell: state.fell,
-    burning: state.burning != null,
     events,
     frozen,
     returned,
@@ -3993,7 +3879,7 @@ export function resolveSiege(
   const damage = results.reduce((sum, r) => sum + r.damage, 0);
   const stopped = results.reduce((sum, r) => sum + r.stopped, 0);
   return {
-    result: { damage, stopped, wall: state.wall, fell: fellOnDay != null, fellOnDay, burning: state.burning != null, days: results },
+    result: { damage, stopped, wall: state.wall, fell: fellOnDay != null, fellOnDay, days: results },
     state,
   };
 }
