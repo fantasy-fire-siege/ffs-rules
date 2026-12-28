@@ -417,6 +417,19 @@ export interface SiegeFlickered {
   returns: number;
 }
 
+/** What STATUS the defended city stands under — burn is the first
+ *  (card-script.md 0.96); its kin will join the ledger, and Cleanse
+ *  answers them all (0.98). Displayed where the legendary effects show. */
+export type SiegeStatus = 'burn';
+
+export interface SiegeStatusLedger {
+  kind: SiegeStatus;
+  /** The card that laid it. */
+  by: string;
+  /** The battle day it landed. */
+  onDay: number;
+}
+
 /** The week's mutable state: the wall's remaining strength, the
  *  attacker's host (the fallen kept for the graveyard view) and both
  *  sides' relics. */
@@ -457,12 +470,12 @@ export interface SiegeState {
   drained: { userId: string; mana: SiegeMana; amount: number; day: number }[];
   /** Creatures a flicker took off the board — each stands up at its dawn. */
   flickered: SiegeFlickered[];
-  /** THE CITY IS BURNING — a Burn hit set it alight (card-script.md 0.96):
+  /** THE CITY'S STATUS EFFECTS — burn is the first (card-script.md 0.96):
    *  1 damage at each dusk's end, after the heals and the rebuild — the
    *  fire is inside the walls, and nothing that answers an attack answers
-   *  it. It burns until an extinguish puts it out or the city falls. Fire
-   *  is a state: a second burn adds nothing. */
-  burning?: { by: string; onDay: number };
+   *  it. Cleanse empties the ledger (0.98); the fall ends everything.
+   *  Fire is a state: a second burn adds nothing. */
+  statuses: SiegeStatusLedger[];
   /** Every hand card that was CAST this week (user id → card ids) — the
    *  exchange leaves these where they are. */
   cast: Record<string, string[]>;
@@ -553,7 +566,7 @@ export function siegeInitialCity(city: SiegeCityInput): SiegeState {
     counterspells: [],
     drained: [],
     flickered: [],
-    burning: undefined,
+    statuses: [],
     cast: {},
     drawn: {},
     discarded: {},
@@ -729,9 +742,9 @@ export interface SiegeDayResult {
   /** Wall raised today. */
   wallGain: number;
   fell: boolean;
-  /** THE CITY IS BURNING as this day ended — 1 damage at each dusk's end
-   *  (card-script.md 0.96). */
-  burning: boolean;
+  /** THE CITY'S STATUS EFFECTS as this day ended (card-script.md 0.96):
+   *  burn takes 1 at each dusk's end; Cleanse empties the list (0.98). */
+  statuses: SiegeStatus[];
   events: SiegeDayEvent[];
   /** The creatures frozen today (board ids) — they thaw at dusk. */
   frozen: string[];
@@ -805,9 +818,9 @@ export interface SiegeWeekResult {
   fell: boolean;
   /** The day the city fell (null = held all week). */
   fellOnDay: number | null;
-  /** THE CITY IS BURNING as the week ended — 1 damage at each dusk's end
-   *  (card-script.md 0.96). */
-  burning: boolean;
+  /** THE CITY'S STATUS EFFECTS as the week ended (card-script.md 0.96):
+   *  burn takes 1 at each dusk's end; Cleanse empties the list (0.98). */
+  statuses: SiegeStatus[];
   days: SiegeDayResult[];
 }
 
@@ -1203,9 +1216,9 @@ export function siegeEffectForRole(effect: SiegeEffect, defending: boolean): str
     case 'burn':
       // the fire eats at the defended city — the attacker's torch alone
       return defending ? 'only the attacker sets the enemy city alight' : null;
-    case 'extinguish':
-      // it is the burning city's own defender who puts the fire out
-      return defending ? null : 'only the defended city\'s fire can be put out';
+    case 'cleanse':
+      // the statuses eat at the burning city — its defender puts them out
+      return defending ? null : 'only the defended city\'s statuses can be cleansed';
     case 'mana':
     case 'relic mana':
     case 'income':
@@ -1976,11 +1989,11 @@ export function resolveSiegeDay(
    *  not catch while its line stands (a suppress lifts it — `bonuses`
    *  reads the city as it stands). The seed's hash decides. */
   const tryIgnite = (by: string): 'ignited' | 'burning' | 'fireproof' | 'missed' => {
-    if (state.burning) return 'burning';
+    if (state.statuses.some((s) => s.kind === 'burn')) return 'burning';
     if (siegeBonus(bonuses, 'fireproof')) return 'fireproof';
     burnRolls += 1;
     if (siegeChanceRoll(input.seed ?? '', `burn:${burnRolls}`, input.day)) {
-      state.burning = { by, onDay: input.day };
+      state.statuses.push({ kind: 'burn', by, onDay: input.day });
       return 'ignited';
     }
     return 'missed';
@@ -2657,13 +2670,14 @@ export function resolveSiegeDay(
         );
         return;
       }
-      case 'extinguish': {
-        // THE FIRES GO OUT — the burning city's one answer besides the fall
-        if (state.burning) {
-          state.burning = undefined;
-          emit('walled', 'the fires go out — the city is safe');
+      case 'cleanse': {
+        // CLEANSE — every STATUS EFFECT on the city is removed (0.98): the
+        // ledger empties, whatever waits in it
+        if (state.statuses.length > 0) {
+          state.statuses = [];
+          emit('walled', 'the city is cleansed — every status is gone');
         } else {
-          emit('fizzled', 'nothing burns — the fires are already out');
+          emit('fizzled', 'the city is clean — nothing to cleanse');
         }
         return;
       }
@@ -3836,10 +3850,10 @@ export function resolveSiegeDay(
     }
     // THE FIRE — a burning city takes 1 damage at the dusk's end, after
     // the heals and the rebuild: the fire is inside the walls, and no
-    // peace, moat, palisade, calm or ward answers it. Only an extinguish
-    // or the fall ends it — a city the fire alone brings down has burned
+    // peace, moat, palisade, calm or ward answers it. Only a cleanse or
+    // the fall ends it — a city the fire alone brings down has burned
     // (card-script.md 0.96).
-    if (state.burning && state.wall > 0) {
+    if (state.statuses.some((s) => s.kind === 'burn') && state.wall > 0) {
       state.wall -= 1;
       damage += 1;
       duskEvent('breakthrough', undefined, attackerUserId, `the fire eats at the wall — it stands at ${state.wall}`);
@@ -3855,7 +3869,7 @@ export function resolveSiegeDay(
     wall: state.wall,
     wallGain,
     fell: state.fell,
-    burning: state.burning != null,
+    statuses: state.statuses.map((s) => s.kind),
     events,
     frozen,
     returned,
@@ -4019,7 +4033,7 @@ export function resolveSiege(
   const damage = results.reduce((sum, r) => sum + r.damage, 0);
   const stopped = results.reduce((sum, r) => sum + r.stopped, 0);
   return {
-    result: { damage, stopped, wall: state.wall, fell: fellOnDay != null, fellOnDay, burning: state.burning != null, days: results },
+    result: { damage, stopped, wall: state.wall, fell: fellOnDay != null, fellOnDay, statuses: state.statuses.map((s) => s.kind), days: results },
     state,
   };
 }

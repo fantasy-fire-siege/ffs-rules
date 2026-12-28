@@ -549,12 +549,15 @@ export type SiegeEffect =
    *  only): the fire is a state, not a stack — a second burn does
    *  nothing, and a FIREPROOF city does not catch (a suppress lifts
    *  that). A burning city takes 1 damage at each dusk's end, after the
-   *  heals and the rebuild, until an extinguish or the fall. The roll is
-   *  the seed's hash — the same seed resolves the same fire. */
+   *  heals and the rebuild, until a CLEANSE or the fall. The roll is
+   *  the seed's hash — the same seed resolves the same fire. Burn is
+   *  the city's first STATUS EFFECT (card-script.md 0.96); its kin will
+   *  join the ledger and Cleanse answers them all. */
   | { kind: 'burn' }
-  /** EXTINGUISH — the defended city's fires go out (its defender's line;
-   *  there is no other city to put out). */
-  | { kind: 'extinguish' }
+  /** CLEANSE — every STATUS EFFECT on the defended city is removed (its
+   *  defender's line; the fire hurts the defended, so the cleanse is
+   *  theirs — there is no other city to cleanse). */
+  | { kind: 'cleanse' }
   /** My host (or its named subtypes, or — `countered` — those that hold a
    *  +X/+Y counter) grows for the day. */
   | { kind: 'buff'; attack: number; defence: number; subTypes: string[] | null; countered?: true }
@@ -893,8 +896,8 @@ export const SIEGE_EFFECT_TEMPLATES: { text: string; target: SiegeTarget; note: 
   { text: 'Your castle takes 2 less damage today.', target: 'none', note: "defender only — a WARD: the castle's pool for the day. The first N damage it would take is prevented — from dusk swings and from spells alike; a focussed strike goes through it, two wards add. THE protective answer priced cheap: the day's partial shield, a mana under Peace" },
   { text: 'Your castle takes at most 3 damage today.', target: 'none', note: "defender only — the RAMPART: the day's CAP on creature damage, hits counted together (a focussed strike goes through it, uncapped; a spell's strike is no creature attacking). Where the ward answers many small hits, the rampart answers ONE huge hitter. 2 mana at 4, 3 at 2 — near-peace at the small numbers" },
   { text: 'Deal 2 damage to the enemy castle.', target: 'none', note: 'does nothing while defending' },
-  { text: 'Half the time, the enemy city catches fire.', target: 'none', note: 'attacker only — BURN: the fire is a STATE, not a stack — a second burn does nothing. A burning city takes 1 damage at each dusk\'s end, after the heals and the rebuild — the fire is inside the walls: no peace, moat, palisade, ward or calm answers it, and it burns until an extinguish or the fall. A FIREPROOF city ("This city can\'t burn.") does not catch — a suppress lifts that for the day, and the window is open. The roll is the seed\'s hash, so a replay burns the same. Price the CHANCE, not the certainty — and mind the blue and the red: half the cities do not burn' },
-  { text: 'Extinguish your city\'s fires.', target: 'none', note: 'defender only — the fire\'s one answer besides the fall. Dead weight while nothing burns — pair it with a small rider, or keep it at cost 1' },
+  { text: 'Half the time, the enemy city catches fire.', target: 'none', note: 'attacker only — BURN: the fire is a STATE, not a stack — a second burn does nothing. A burning city takes 1 damage at each dusk\'s end, after the heals and the rebuild — the fire is inside the walls: no peace, moat, palisade, ward or calm answers it, and it burns until a CLEANSE or the fall. A FIREPROOF city ("This city can\'t burn.") does not catch — a suppress lifts that for the day, and the window is open. The roll is the seed\'s hash, so a replay burns the same. Price the CHANCE, not the certainty — and mind the blue and the red: half the cities do not burn' },
+  { text: 'Cleanse your city.', target: 'none', note: 'defender only — the fire\'s one answer besides the fall, and every STATUS EFFECT\'s (0.98): the ledger empties. Dead weight while the city is clean — pair it with a small rider, or keep it at cost 1' },
   { text: 'Deal 2 damage to the castle.', target: 'none', note: 'hits the defended castle whoever casts it — a price for the defender, a gift for the attacker' },
   { text: 'Your host gets +1/+1 today.', target: 'none', note: 'all my creatures; or a subtype: "Your Soldiers get +1/+1 today."' },
   { text: 'Your creatures with a +1/+1 counter get +2/+0 today.', target: 'none', note: 'the host buff for those that have GROWN (any +X/+Y counter) — refused with none' },
@@ -1112,7 +1115,7 @@ function parseEffect(t: string): SiegeEffect | null {
   if (t === 'the enemy castle\'s bonus is disabled today') return { kind: 'suppress' };
   if (t === 'the enemy castle\'s bonus is disabled for good') return { kind: 'suppress', forGood: true };
   if (/^half the time,? the enemy city catches fire$/.test(t)) return { kind: 'burn' };
-  if (/^extinguish (?:your|the) (?:city|castle)['’]?s? fires$/.test(t)) return { kind: 'extinguish' };
+  if (/^cleanse (?:your|the) (?:city|castle)$/.test(t)) return { kind: 'cleanse' };
   m = t.match(/^your creatures with a \+1\/\+1 counter get \+(\d+)\/\+(\d+) today$/);
   if (m) return { kind: 'buff', attack: Number(m[1]), defence: Number(m[2]), subTypes: null, countered: true };
   m = t.match(/^creatures you cast arrive with a \+(\d+)\/\+\1 counter$/);
@@ -1261,8 +1264,8 @@ export function siegeEffectSummary(effect: SiegeEffect): string {
       return effect.whoever ? `${effect.damage} damage to the castle` : `${effect.damage} damage to the enemy castle`;
     case 'burn':
       return 'half the time the city catches fire';
-    case 'extinguish':
-      return 'the city\'s fires go out';
+    case 'cleanse':
+      return 'every status on the city is removed';
     case 'buff':
       return `${effect.countered ? 'your creatures with a +1/+1 counter' : who(effect.subTypes)} +${effect.attack}/+${effect.defence} today`;
     case 'keyword':
